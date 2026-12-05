@@ -1,0 +1,283 @@
+#
+# Roller-Navi – BRouter-Profil für Roller/Mopeds
+#
+# Kernregel: keine Straßen mit erlaubter Höchstgeschwindigkeit über max_kmh.
+# Fehlende Tempolimits werden "vorsichtig" behandelt (große Straßen gesperrt).
+# Anliegerstraßen ("Anlieger frei", access=destination) sind gesperrt.
+# soft_mode = true: Straßen über max_kmh sind nicht gesperrt, sondern nur sehr teuer
+#                   (für die Ausnahme "nur wenn es nicht anders geht").
+# variante_b = true: Statt "streng nach km/h" gelten Straßenart + ausgeschilderte Tempolimits.
+#
+
+---context:global
+
+assign max_kmh           = 60     # %max_kmh% | Hoechstgeschwindigkeit der genutzten Strassen (km/h) | number
+assign soft_mode         = false  # %soft_mode% | Strassen ueber max_kmh nur im Notfall statt nie | boolean
+assign soft_penalty      = 50     # %soft_penalty% | Kostenfaktor fuer zu schnelle Strassen im soft_mode | number
+assign variante_b        = false  # %variante_b% | Strassenart + ausgeschilderte Limits statt streng nach km/h | boolean
+assign caution_secondary = true   # %caution_secondary% | Secondary-Strassen ohne Tempoangabe sperren | boolean
+assign avoid_unpaved     = true   # %avoid_unpaved% | Unbefestigte Wege meiden | boolean
+assign prefer_quiet      = false  # %prefer_quiet% | Ruhige Strecken bevorzugen | boolean
+
+assign downhillcost   0
+assign downhillcutoff 0
+assign uphillcost     0
+assign uphillcutoff   0
+
+assign validForCars  1
+assign validForBikes 0
+assign considerTurnRestrictions = true
+
+assign turnInstructionMode = 1  # %turnInstructionMode% | Abbiegehinweise | [0=none, 1=auto-choose, 2=locus-style, 3=osmand-style, 4=comment-style, 5=gpsies-style, 6=orux-style, 7=locus-old-style]
+assign processUnusedTags   = true
+
+---context:way
+
+assign turncost = if junction=roundabout then 0 else 60
+
+assign initialclassifier = if route=ferry then 1 else 0
+assign initialcost switch route=ferry 20000 0
+
+# ---------------------------------------------------------------
+# Tempolimit als Zahl (0 = unbekannt)
+# Bei Lookup-Gruppen gilt der erste Wert der Gruppe (60 umfasst 60/65, 70 umfasst 70/75 ...)
+# ---------------------------------------------------------------
+
+assign ms_signed
+  if      maxspeed=130 then 130
+  else if maxspeed=120 then 120
+  else if maxspeed=110 then 110
+  else if maxspeed=100 then 100
+  else if maxspeed=90  then 90
+  else if maxspeed=80  then 80
+  else if maxspeed=70  then 70
+  else if maxspeed=60  then 60
+  else if maxspeed=50  then 50
+  else if maxspeed=40  then 40
+  else if maxspeed=30  then 30
+  else if maxspeed=20  then 20
+  else if maxspeed=10  then 10
+  else 0
+
+assign ms_fwd
+  if      maxspeed:forward=130 then 130
+  else if maxspeed:forward=120 then 120
+  else if maxspeed:forward=110 then 110
+  else if maxspeed:forward=100 then 100
+  else if maxspeed:forward=90  then 90
+  else if maxspeed:forward=80  then 80
+  else if maxspeed:forward=70  then 70
+  else if maxspeed:forward=60  then 60
+  else if maxspeed:forward=50  then 50
+  else if maxspeed:forward=40  then 40
+  else if maxspeed:forward=30  then 30
+  else 0
+
+assign ms_bwd
+  if      maxspeed:backward=130 then 130
+  else if maxspeed:backward=120 then 120
+  else if maxspeed:backward=110 then 110
+  else if maxspeed:backward=100 then 100
+  else if maxspeed:backward=90  then 90
+  else if maxspeed:backward=80  then 80
+  else if maxspeed:backward=70  then 70
+  else if maxspeed:backward=60  then 60
+  else if maxspeed:backward=50  then 50
+  else if maxspeed:backward=40  then 40
+  else if maxspeed:backward=30  then 30
+  else 0
+
+# Richtungsabhaengiges Limit: in Fahrtrichtung zaehlt forward bzw. backward
+assign ms_dir if reversedirection=yes then ms_bwd else ms_fwd
+
+# ausgeschildert (Zahl), richtungsabhaengig falls vorhanden
+assign speed_signed if greater ms_dir 0 then ms_dir else ms_signed
+
+# gesetzlich (ohne Schild)
+assign speed_implicit
+  if      maxspeed=urban then 50
+  else if maxspeed=rural then 100
+  else if zone:maxspeed=20 then 20
+  else if zone:maxspeed=30 then 30
+  else 0
+
+assign speed_known if greater speed_signed 0 then speed_signed else speed_implicit
+
+# Regel "vorsichtig": grosse Strassen ohne Angabe gelten als zu schnell
+assign is_big_road
+  or highway=trunk|trunk_link|primary|primary_link
+     and caution_secondary highway=secondary|secondary_link
+
+assign speed_effective
+  if greater speed_known 0 then speed_known
+  else if is_big_road then 999
+  else 0
+
+# ---------------------------------------------------------------
+# Zu schnell?
+# ---------------------------------------------------------------
+
+assign too_fast
+  if variante_b then
+       or highway=trunk|trunk_link
+          greater speed_signed max_kmh
+  else greater speed_effective max_kmh
+
+assign speedpenalty
+  if too_fast then ( if soft_mode then soft_penalty else 10000 )
+  else 0
+
+# ---------------------------------------------------------------
+# Zugang fuer Mopeds/Roller
+# ---------------------------------------------------------------
+
+assign isresidentialorliving or highway=residential|living_street living_street=yes
+
+assign motorvehicleaccess
+  switch motor_vehicle=
+    switch vehicle=
+      switch access=
+        switch highway=trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link 1
+        switch highway=unclassified|service 1
+        switch isresidentialorliving 1
+        switch route=ferry 1
+        0
+        access=yes|designated|destination|permissive
+      vehicle=yes|designated|destination|permissive
+    motor_vehicle=yes|designated|destination|permissive
+
+assign mopedaccess
+  switch moped=
+    switch motorcycle=
+      motorvehicleaccess
+      motorcycle=yes|designated|destination|permissive
+    moped=yes|designated
+
+# Gleiche Logik ohne "destination": Anliegerstrassen ("Anlieger frei") zaehlen hier nicht als befahrbar
+assign motorvehicleaccess_noanl
+  switch motor_vehicle=
+    switch vehicle=
+      switch access=
+        switch highway=trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link 1
+        switch highway=unclassified|service 1
+        switch isresidentialorliving 1
+        switch route=ferry 1
+        0
+        access=yes|designated|permissive
+      vehicle=yes|designated|permissive
+    motor_vehicle=yes|designated|permissive
+
+assign mopedaccess_noanl
+  switch moped=
+    switch motorcycle=
+      motorvehicleaccess_noanl
+      motorcycle=yes|designated|permissive
+    moped=yes|designated
+
+# nur fuer Anlieger frei
+assign is_anlieger and mopedaccess not mopedaccess_noanl
+
+# immer gesperrt: Autobahn, Kraftfahrstrasse, fehlende Zufahrt
+assign hardblock
+  or highway=motorway|motorway_link
+  or motorroad=yes
+     not mopedaccess
+
+# Anliegerstrassen: gesperrt, im soft_mode nur im Notfall (Ausnahme mit Bestaetigung)
+assign accesspenalty
+  if hardblock then 10000
+  else if is_anlieger then ( if soft_mode then soft_penalty else 10000 )
+  else 0
+
+assign onewaypenalty
+  switch switch reversedirection=yes
+                switch oneway=
+                       junction=roundabout
+                       oneway=yes|true|1
+                oneway=-1
+         10000
+         0.0
+
+assign ispaved   surface=paved|asphalt|concrete|paving_stones|sett|cobblestone
+assign isunpaved surface=unpaved|gravel|ground|dirt|grass|sand|compacted|fine_gravel|pebblestone|mud|earth
+assign islinktype highway=motorway_link|trunk_link|primary_link|secondary_link|tertiary_link
+
+assign unpavedpenalty if and avoid_unpaved isunpaved then 3 else 0
+
+assign basecost
+  switch and highway= not route=ferry 10000
+  switch highway=trunk|trunk_link          1.2
+  switch highway=primary|primary_link      if prefer_quiet then 1.8 else 1.1
+  switch highway=secondary|secondary_link  if prefer_quiet then 1.5 else 1.1
+  switch highway=tertiary|tertiary_link    1.15
+  switch highway=unclassified              1.25
+  switch route=ferry                       5.67
+  switch highway=living_street             3
+  switch isresidentialorliving             1.5
+  switch highway=service                   2
+  # nur mit ausdruecklicher Moped-/Kfz-Freigabe erreichbar (sonst accesspenalty)
+  switch highway=track|road|path|cycleway|bridleway|footway|pedestrian
+    switch ispaved 4 switch tracktype=grade1 4 15
+  10000
+
+assign costfactor
+  add max onewaypenalty max accesspenalty speedpenalty
+  add unpavedpenalty
+  add switch islinktype 0.05 0
+  basecost
+
+# ---------------------------------------------------------------
+# Sprachhinweise (wie BRouter-Standardprofile)
+# ---------------------------------------------------------------
+
+assign priorityclassifier =
+  if      ( highway=motorway       ) then 30
+  else if ( highway=motorway_link  ) then 29
+  else if ( highway=trunk          ) then 28
+  else if ( highway=trunk_link     ) then 27
+  else if ( highway=primary        ) then 26
+  else if ( highway=primary_link   ) then 25
+  else if ( highway=secondary      ) then 24
+  else if ( highway=secondary_link ) then 23
+  else if ( highway=tertiary       ) then 22
+  else if ( highway=tertiary_link  ) then 21
+  else if ( highway=unclassified   ) then 20
+  else if ( isresidentialorliving  ) then 6
+  else if ( highway=service        ) then 6
+  else if ( highway=track          ) then if tracktype=grade1 then 4 else 2
+  else if ( highway=bridleway|road ) then 2
+  else 0
+
+assign isbadoneway  = not equal onewaypenalty 0
+assign isgoodoneway = if reversedirection=yes then oneway=-1
+                      else if oneway= then junction=roundabout else oneway=yes|true|1
+assign isroundabout = junction=roundabout
+assign isgoodforcars = if greater priorityclassifier 6 then true
+                       else if ( or isresidentialorliving highway=service ) then true
+                       else if ( and highway=track tracktype=grade1 ) then true
+                       else false
+
+assign classifiermask add          isbadoneway
+                      add multiply isgoodoneway   2
+                      add multiply isroundabout   4
+                      add multiply islinktype     8
+                          multiply isgoodforcars 16
+
+---context:node
+
+assign motorvehicleaccess
+  switch motor_vehicle=
+    switch vehicle=
+      switch access=
+        switch barrier=gate|bollard|lift_gate|cycle_barrier|block|kissing_gate|stile|turnstile 0
+        1
+        access=yes|designated|destination|permissive
+      vehicle=yes|designated|destination|permissive
+    motor_vehicle=yes|designated|destination|permissive
+
+assign twowheelaccess
+  switch motorcycle=
+    motorvehicleaccess
+    motorcycle=yes|designated|destination|permissive
+
+assign initialcost if twowheelaccess then 0 else 1000000

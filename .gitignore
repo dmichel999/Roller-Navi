@@ -1,0 +1,16 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.apk
+*.keystore
+*.jks
+
+# Wird von scripts/hole-brouter.sh geholt
+app/libs/*.jar
+app/src/main/assets/lookups.dat
+
+# Lokale Werkzeuge
+.claude/
+.idea/
+.DS_Store
