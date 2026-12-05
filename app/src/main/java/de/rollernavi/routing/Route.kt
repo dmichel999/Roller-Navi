@@ -13,7 +13,46 @@ data class Abschnitt(
     val tags: Map<String, String>,
     /** Grund, warum dieser Abschnitt gegen die Regeln verstößt, sonst null. */
     val verstoss: String?,
+    /** Index des ersten und letzten Punktes in Route.punkte. */
+    val vonIdx: Int = 0,
+    val bisIdx: Int = 0,
 )
+
+/** Abbiegehinweis von BRouter: an Punkt [idx] der Route. */
+data class Hinweis(val idx: Int, val befehl: Int, val ausfahrt: Int) {
+    /** Text für Anzeige und Ansage, z. B. "links abbiegen". */
+    val text: String
+        get() = when (befehl) {
+            1 -> "geradeaus weiter"
+            2 -> "links abbiegen"
+            3 -> "leicht links abbiegen"
+            4 -> "scharf links abbiegen"
+            5 -> "rechts abbiegen"
+            6 -> "leicht rechts abbiegen"
+            7 -> "scharf rechts abbiegen"
+            8 -> "links halten"
+            9 -> "rechts halten"
+            10, 11, 15 -> "wenden"
+            13, 14 -> if (ausfahrt > 0) "im Kreisverkehr die $ausfahrt. Ausfahrt nehmen" else "in den Kreisverkehr fahren"
+            17 -> "links ausfahren"
+            18 -> "rechts ausfahren"
+            100 -> "Ziel erreicht"
+            else -> "weiter der Route folgen"
+        }
+
+    /** Kurzes Symbol für die Anzeige. */
+    val symbol: String
+        get() = when (befehl) {
+            2, 4 -> "↰"
+            3, 8, 17 -> "↖"
+            5, 7 -> "↱"
+            6, 9, 18 -> "↗"
+            10, 11, 15 -> "↶"
+            13, 14 -> "⟳"
+            100 -> "⚑"
+            else -> "↑"
+        }
+}
 
 data class Route(
     val punkte: List<LatLng>,
@@ -21,6 +60,7 @@ data class Route(
     val abschnitte: List<Abschnitt>,
     /** true, wenn die Route nur mit Ausnahme (soft_mode) gefunden wurde. */
     val ausnahme: Boolean,
+    val hinweise: List<Hinweis> = emptyList(),
 ) {
     /** Regelverstöße: Grund -> Meter. */
     val verstoesse: Map<String, Int>
@@ -85,7 +125,16 @@ object RouteParser {
         val abschnitte = if (messages != null && messages.length() > 1) {
             abschnitte(messages, punkte, maxKmh)
         } else emptyList()
-        return Route(punkte, laenge, abschnitte, ausnahme)
+        val hinweise = mutableListOf<Hinweis>()
+        props.optJSONArray("voicehints")?.let { vh ->
+            for (i in 0 until vh.length()) {
+                val h = vh.getJSONArray(i)
+                val idx = h.optInt(0, -1)
+                if (idx in punkte.indices) hinweise += Hinweis(idx, h.optInt(1, 1), h.optInt(2, 0))
+            }
+        }
+        if (punkte.isNotEmpty()) hinweise += Hinweis(punkte.lastIndex, 100, 0)
+        return Route(punkte, laenge, abschnitte, ausnahme, hinweise.sortedBy { it.idx })
     }
 
     private fun abschnitte(messages: JSONArray, punkte: List<LatLng>, maxKmh: Int): List<Abschnitt> {
@@ -116,7 +165,10 @@ object RouteParser {
                 .mapNotNull { teil -> teil.indexOf('=').takeIf { it > 0 }?.let { teil.substring(0, it) to teil.substring(it + 1) } }
                 .toMap()
             val dist = zeile.get(iDist).toString().toIntOrNull() ?: 0
-            liste += Abschnitt(punkte.subList(startIdx, ende + 1).toList(), dist, tags, Regeln.verstoss(tags, maxKmh))
+            liste += Abschnitt(
+                punkte.subList(startIdx, ende + 1).toList(), dist, tags, Regeln.verstoss(tags, maxKmh),
+                vonIdx = startIdx, bisIdx = ende,
+            )
             startIdx = ende
         }
         return liste

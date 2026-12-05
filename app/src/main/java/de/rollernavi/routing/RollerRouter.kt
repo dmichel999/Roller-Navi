@@ -37,6 +37,8 @@ class RollerRouter(private val context: Context) {
             val text = vorlage
                 .ersetzeWert("max_kmh", maxKmh.toString())
                 .ersetzeWert("soft_mode", soft.toString())
+                // Modus 9: Abbiegehinweise ("voicehints") im GeoJSON
+                .ersetzeWert("turnInstructionMode", "9")
             datei.writeText(text)
         }
         return datei

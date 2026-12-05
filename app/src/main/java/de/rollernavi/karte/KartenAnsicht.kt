@@ -45,6 +45,9 @@ fun KartenAnsicht(
     start: LatLng?,
     ziel: LatLng?,
     route: Route?,
+    position: LatLng?,
+    peilung: Float,
+    folgen: Boolean,
     dunkel: Boolean,
     onLangTipp: (LatLng) -> Unit,
 ) {
@@ -97,8 +100,34 @@ fun KartenAnsicht(
         KartenEbenen.aktualisieren(s, start, ziel, route)
     }
 
-    LaunchedEffect(karte, route) {
+    LaunchedEffect(stil, position) {
+        val s = stil ?: return@LaunchedEffect
+        KartenEbenen.position(s, position)
+    }
+
+    // Beim ersten Standort einmal dorthin springen
+    var ersterOrt by remember { mutableStateOf(true) }
+    LaunchedEffect(karte, position) {
         val m = karte ?: return@LaunchedEffect
+        val p = position ?: return@LaunchedEffect
+        if (ersterOrt && route == null) {
+            ersterOrt = false
+            m.easeCamera(CameraUpdateFactory.newLatLngZoom(p, 15.0))
+        }
+    }
+
+    // Navigation: Karte folgt der Position in Fahrtrichtung
+    LaunchedEffect(karte, folgen, position, peilung) {
+        val m = karte ?: return@LaunchedEffect
+        val p = position ?: return@LaunchedEffect
+        if (!folgen) return@LaunchedEffect
+        val kamera = CameraPosition.Builder().target(p).zoom(17.0).tilt(45.0).bearing(peilung.toDouble()).build()
+        m.easeCamera(CameraUpdateFactory.newCameraPosition(kamera), 900)
+    }
+
+    LaunchedEffect(karte, route, folgen) {
+        val m = karte ?: return@LaunchedEffect
+        if (folgen) return@LaunchedEffect
         val punkte = route?.punkte ?: return@LaunchedEffect
         if (punkte.size >= 2) {
             val grenzen = LatLngBounds.Builder().includes(punkte).build()
@@ -119,6 +148,7 @@ private object KartenEbenen {
     fun einrichten(s: Style) {
         s.addSource(GeoJsonSource("route"))
         s.addSource(GeoJsonSource("punkte"))
+        s.addSource(GeoJsonSource("position"))
         val istVerstoss = Expression.eq(Expression.get("verstoss"), Expression.literal(true))
         s.addLayer(
             LineLayer("route-linie", "route").withProperties(
@@ -137,6 +167,19 @@ private object KartenEbenen {
                 PropertyFactory.circleStrokeWidth(3f),
             )
         )
+        s.addLayer(
+            CircleLayer("position-kreis", "position").withProperties(
+                PropertyFactory.circleRadius(10f),
+                PropertyFactory.circleColor(BLAU),
+                PropertyFactory.circleStrokeColor(WEISS),
+                PropertyFactory.circleStrokeWidth(4f),
+            )
+        )
+    }
+
+    fun position(s: Style, p: LatLng?) {
+        val f = listOfNotNull(p?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) })
+        s.getSourceAs<GeoJsonSource>("position")?.setGeoJson(FeatureCollection.fromFeatures(f))
     }
 
     fun aktualisieren(s: Style, start: LatLng?, ziel: LatLng?, route: Route?) {
