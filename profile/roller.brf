@@ -1,23 +1,24 @@
 #
-# Roller-Navi – BRouter-Profil für Roller/Mopeds
+# Roller-Navi – BRouter profile for scooters/mopeds
+# thought up by human, coded by ai
 #
-# Kernregel: keine Straßen mit erlaubter Höchstgeschwindigkeit über max_kmh.
-# Fehlende Tempolimits werden "vorsichtig" behandelt (große Straßen gesperrt).
-# Anliegerstraßen ("Anlieger frei", access=destination) sind gesperrt.
-# soft_mode = true: Straßen über max_kmh sind nicht gesperrt, sondern nur sehr teuer
-#                   (für die Ausnahme "nur wenn es nicht anders geht").
-# variante_b = true: Statt "streng nach km/h" gelten Straßenart + ausgeschilderte Tempolimits.
+# Core rule: no roads with a legal speed limit above max_kmh.
+# Missing speed limits are treated cautiously (big roads are blocked).
+# Residents-only roads ("Anlieger frei", access=destination) are blocked.
+# soft_mode = true: roads above max_kmh are not blocked but very expensive
+#                   (for the exception "only if there is no other way").
+# variante_b = true: road class + signed limits instead of "strictly by km/h".
 #
 
 ---context:global
 
-assign max_kmh           = 60     # %max_kmh% | Hoechstgeschwindigkeit der genutzten Strassen (km/h) | number
-assign soft_mode         = false  # %soft_mode% | Strassen ueber max_kmh nur im Notfall statt nie | boolean
-assign soft_penalty      = 50     # %soft_penalty% | Kostenfaktor fuer zu schnelle Strassen im soft_mode | number
-assign variante_b        = false  # %variante_b% | Strassenart + ausgeschilderte Limits statt streng nach km/h | boolean
-assign caution_secondary = true   # %caution_secondary% | Secondary-Strassen ohne Tempoangabe sperren | boolean
-assign avoid_unpaved     = true   # %avoid_unpaved% | Unbefestigte Wege meiden | boolean
-assign prefer_quiet      = false  # %prefer_quiet% | Ruhige Strecken bevorzugen | boolean
+assign max_kmh           = 60     # %max_kmh% | Maximum speed of the roads used (km/h) | number
+assign soft_mode         = false  # %soft_mode% | Roads above max_kmh only as a last resort instead of never | boolean
+assign soft_penalty      = 50     # %soft_penalty% | Cost factor for too fast roads in soft_mode | number
+assign variante_b        = false  # %variante_b% | Road class + signed limits instead of strictly by km/h | boolean
+assign caution_secondary = true   # %caution_secondary% | Block secondary roads without speed limit | boolean
+assign avoid_unpaved     = true   # %avoid_unpaved% | Avoid unpaved ways | boolean
+assign prefer_quiet      = false  # %prefer_quiet% | Prefer quiet roads | boolean
 
 assign downhillcost   0
 assign downhillcutoff 0
@@ -28,7 +29,7 @@ assign validForCars  1
 assign validForBikes 0
 assign considerTurnRestrictions = true
 
-assign turnInstructionMode = 1  # %turnInstructionMode% | Abbiegehinweise | [0=none, 1=auto-choose, 2=locus-style, 3=osmand-style, 4=comment-style, 5=gpsies-style, 6=orux-style, 7=locus-old-style]
+assign turnInstructionMode = 1  # %turnInstructionMode% | Turn instructions | [0=none, 1=auto-choose, 2=locus-style, 3=osmand-style, 4=comment-style, 5=gpsies-style, 6=orux-style, 7=locus-old-style]
 assign processUnusedTags   = true
 
 ---context:way
@@ -39,8 +40,8 @@ assign initialclassifier = if route=ferry then 1 else 0
 assign initialcost switch route=ferry 20000 0
 
 # ---------------------------------------------------------------
-# Tempolimit als Zahl (0 = unbekannt)
-# Bei Lookup-Gruppen gilt der erste Wert der Gruppe (60 umfasst 60/65, 70 umfasst 70/75 ...)
+# Speed limit as a number (0 = unknown)
+# Lookup groups use their first value (60 covers 60/65, 70 covers 70/75 ...)
 # ---------------------------------------------------------------
 
 assign ms_signed
@@ -87,13 +88,13 @@ assign ms_bwd
   else if maxspeed:backward=30  then 30
   else 0
 
-# Richtungsabhaengiges Limit: in Fahrtrichtung zaehlt forward bzw. backward
+# Direction-dependent limit: forward or backward depending on travel direction
 assign ms_dir if reversedirection=yes then ms_bwd else ms_fwd
 
-# ausgeschildert (Zahl), richtungsabhaengig falls vorhanden
+# signed (number), direction-dependent if available
 assign speed_signed if greater ms_dir 0 then ms_dir else ms_signed
 
-# gesetzlich (ohne Schild)
+# legal default (no sign)
 assign speed_implicit
   if      maxspeed=urban then 50
   else if maxspeed=rural then 100
@@ -103,7 +104,7 @@ assign speed_implicit
 
 assign speed_known if greater speed_signed 0 then speed_signed else speed_implicit
 
-# Regel "vorsichtig": grosse Strassen ohne Angabe gelten als zu schnell
+# Cautious rule: big roads without a limit count as too fast
 assign is_big_road
   or highway=trunk|trunk_link|primary|primary_link
      and caution_secondary highway=secondary|secondary_link
@@ -114,7 +115,7 @@ assign speed_effective
   else 0
 
 # ---------------------------------------------------------------
-# Zu schnell?
+# Too fast?
 # ---------------------------------------------------------------
 
 assign too_fast
@@ -128,7 +129,7 @@ assign speedpenalty
   else 0
 
 # ---------------------------------------------------------------
-# Zugang fuer Mopeds/Roller
+# Access for mopeds/scooters
 # ---------------------------------------------------------------
 
 assign isresidentialorliving or highway=residential|living_street living_street=yes
@@ -153,7 +154,7 @@ assign mopedaccess
       motorcycle=yes|designated|destination|permissive
     moped=yes|designated
 
-# Gleiche Logik ohne "destination": Anliegerstrassen ("Anlieger frei") zaehlen hier nicht als befahrbar
+# Same logic without "destination": residents-only roads do not count as accessible here
 assign motorvehicleaccess_noanl
   switch motor_vehicle=
     switch vehicle=
@@ -174,16 +175,16 @@ assign mopedaccess_noanl
       motorcycle=yes|designated|permissive
     moped=yes|designated
 
-# nur fuer Anlieger frei
+# residents only
 assign is_anlieger and mopedaccess not mopedaccess_noanl
 
-# immer gesperrt: Autobahn, Kraftfahrstrasse, fehlende Zufahrt
+# always blocked: motorway, motorroad, no access
 assign hardblock
   or highway=motorway|motorway_link
   or motorroad=yes
      not mopedaccess
 
-# Anliegerstrassen: gesperrt, im soft_mode nur im Notfall (Ausnahme mit Bestaetigung)
+# Residents-only roads: blocked, in soft_mode only as a last resort (exception with confirmation)
 assign accesspenalty
   if hardblock then 10000
   else if is_anlieger then ( if soft_mode then soft_penalty else 10000 )
@@ -215,7 +216,7 @@ assign basecost
   switch highway=living_street             3
   switch isresidentialorliving             1.5
   switch highway=service                   2
-  # nur mit ausdruecklicher Moped-/Kfz-Freigabe erreichbar (sonst accesspenalty)
+  # reachable only with explicit moped/motor vehicle permission (otherwise accesspenalty)
   switch highway=track|road|path|cycleway|bridleway|footway|pedestrian
     switch ispaved 4 switch tracktype=grade1 4 15
   10000
@@ -227,7 +228,7 @@ assign costfactor
   basecost
 
 # ---------------------------------------------------------------
-# Sprachhinweise (wie BRouter-Standardprofile)
+# Voice hints (as in the BRouter standard profiles)
 # ---------------------------------------------------------------
 
 assign priorityclassifier =

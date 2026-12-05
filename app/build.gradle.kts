@@ -1,3 +1,9 @@
+// thought up by human, coded by ai
+
+// Single source of truth for the app version (scheme YY.MM-Build.XXXb, see docs/releases.md)
+val appVersion = "26.12-Build.001b"
+val buildCounter = Regex("""Build\.(\d+)""").find(appVersion)!!.groupValues[1].toInt()
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,19 +18,37 @@ android {
         applicationId = "de.rollernavi"
         minSdk = 26
         targetSdk = 35
-        // In GitHub Actions gesetzt (Laufnummer bzw. Tag), lokal Standardwerte
-        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.1.0-dev"
-        // Nur Handy-Prozessoren (ARM), macht die APK deutlich kleiner
+        // Offset 100 keeps the code above the run numbers used by the old 0.x builds
+        versionCode = 100 + buildCounter
+        versionName = appVersion
+        // Phone CPUs (ARM) only, keeps the APK small
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    // Fixed release signature when the CI provides a keystore (GitHub secrets),
+    // otherwise fall back to the random debug signature
+    val keystore = System.getenv("SIGNING_STORE_FILE")
+    signingConfigs {
+        if (keystore != null) {
+            create("fest") {
+                storeFile = file(keystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "rollernavi"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Vorläufig: Debug-Signatur. Feste Signatur folgt in Etappe 2.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystore != null) "fest" else "debug")
         }
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     compileOptions {
@@ -37,9 +61,10 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
-    // Das Rollerprofil liegt im Ordner /profile und wird als Asset mitgeliefert
+    // The routing profile lives in /profile and ships as an asset
     sourceSets["main"].assets.srcDirs("src/main/assets", "../profile")
 
     packaging {
@@ -49,7 +74,7 @@ android {
     }
 }
 
-// BRouter-Bibliothek und lookups.dat werden von scripts/hole-brouter.sh geholt
+// BRouter library and lookups.dat are fetched by scripts/hole-brouter.sh
 val pruefeBrouter by tasks.registering {
     doLast {
         val jar = file("libs").listFiles()?.any { it.name.endsWith(".jar") } == true
@@ -76,4 +101,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     implementation("org.maplibre.gl:android-sdk:11.5.2")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

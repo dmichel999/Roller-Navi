@@ -1,17 +1,18 @@
+// thought up by human, coded by ai
 package de.rollernavi.navigation
 
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /**
- * Sprachansagen auf Deutsch. Läuft über den Audiokanal für Navigation,
- * damit Ansagen auch über ein verbundenes Bluetooth-Headset (Helm) kommen.
- * Musik wird während der Ansage leiser gestellt.
+ * German voice announcements. Uses the navigation audio channel so they also play
+ * on a connected Bluetooth headset (helmet). Music is ducked while speaking.
  */
 class Sprache(context: Context) : TextToSpeech.OnInitListener {
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -34,7 +35,7 @@ class Sprache(context: Context) : TextToSpeech.OnInitListener {
             override fun onDone(utteranceId: String?) {
                 audio.abandonAudioFocusRequest(fokus)
             }
-            @Deprecated("Pflicht-Override")
+            @Deprecated("Required override")
             override fun onError(utteranceId: String?) {
                 audio.abandonAudioFocusRequest(fokus)
             }
@@ -42,10 +43,12 @@ class Sprache(context: Context) : TextToSpeech.OnInitListener {
         bereit = true
     }
 
-    fun sage(text: String) {
+    /** Speaks [text]; [lautstaerke] is relative to the navigation volume (0..1). */
+    fun sage(text: String, lautstaerke: Float = 1f) {
         if (!bereit) return
         audio.requestAudioFocus(fokus)
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "rollernavi")
+        val parameter = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, lautstaerke.coerceIn(0.1f, 1f)) }
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, parameter, "rollernavi")
     }
 
     fun beende() {

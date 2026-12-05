@@ -1,3 +1,4 @@
+// thought up by human, coded by ai
 package de.rollernavi.routing
 
 import org.json.JSONArray
@@ -6,21 +7,21 @@ import org.maplibre.android.geometry.LatLng
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Ein Stück der Route mit gleichen Weg-Eigenschaften (aus den BRouter-"messages"). */
+/** A part of the route with identical way properties (from the BRouter "messages"). */
 data class Abschnitt(
     val punkte: List<LatLng>,
     val laengeM: Int,
     val tags: Map<String, String>,
-    /** Grund, warum dieser Abschnitt gegen die Regeln verstößt, sonst null. */
+    /** Why this section breaks the rules, otherwise null. */
     val verstoss: String?,
-    /** Index des ersten und letzten Punktes in Route.punkte. */
+    /** Index of the first and last point in Route.punkte. */
     val vonIdx: Int = 0,
     val bisIdx: Int = 0,
 )
 
-/** Abbiegehinweis von BRouter: an Punkt [idx] der Route. */
+/** Turn instruction from BRouter at point [idx] of the route. */
 data class Hinweis(val idx: Int, val befehl: Int, val ausfahrt: Int) {
-    /** Text für Anzeige und Ansage, z. B. "links abbiegen". */
+    /** German text for display and voice, e.g. "links abbiegen". */
     val text: String
         get() = when (befehl) {
             1 -> "geradeaus weiter"
@@ -40,7 +41,7 @@ data class Hinweis(val idx: Int, val befehl: Int, val ausfahrt: Int) {
             else -> "weiter der Route folgen"
         }
 
-    /** Kurzes Symbol für die Anzeige. */
+    /** Short arrow symbol for the display. */
     val symbol: String
         get() = when (befehl) {
             2, 4 -> "↰"
@@ -58,17 +59,17 @@ data class Route(
     val punkte: List<LatLng>,
     val laengeM: Int,
     val abschnitte: List<Abschnitt>,
-    /** true, wenn die Route nur mit Ausnahme (soft_mode) gefunden wurde. */
+    /** true if the route was only found with the exception (soft_mode). */
     val ausnahme: Boolean,
     val hinweise: List<Hinweis> = emptyList(),
 ) {
-    /** Regelverstöße: Grund -> Meter. */
+    /** Rule violations: reason -> metres. */
     val verstoesse: Map<String, Int>
         get() = abschnitte.filter { it.verstoss != null }
             .groupBy { it.verstoss!! }
             .mapValues { (_, liste) -> liste.sumOf { it.laengeM } }
 
-    /** Grobe Fahrzeit in Minuten (BRouter-Schätzung ist für Roller unbrauchbar). */
+    /** Rough riding time in minutes (the BRouter estimate is useless for scooters). */
     fun fahrzeitMin(maxKmh: Int): Int {
         if (abschnitte.isEmpty()) return (laengeM / (maxKmh * 0.6 / 3.6) / 60).roundToInt()
         var sekunden = 0.0
@@ -82,7 +83,7 @@ data class Route(
     }
 }
 
-/** Gleiche Regeln wie im Profil roller.brf – hier nur zur Anzeige, nicht zum Routen. */
+/** Same rules as in roller.brf – used for display only, not for routing. */
 object Regeln {
     private val freigabe = setOf("yes", "designated", "permissive")
 
@@ -111,7 +112,7 @@ object Regeln {
 }
 
 object RouteParser {
-    /** Liest das GeoJSON von BRouter (FormatJson) ein. */
+    /** Parses the BRouter GeoJSON (FormatJson). */
     fun parse(json: String, maxKmh: Int, ausnahme: Boolean): Route {
         val feature = JSONObject(json).getJSONArray("features").getJSONObject(0)
         val coords = feature.getJSONObject("geometry").getJSONArray("coordinates")
@@ -151,7 +152,7 @@ object RouteParser {
             val zeile = messages.getJSONArray(i)
             val lon = zeile.get(iLon).toString().toDouble() / 1e6
             val lat = zeile.get(iLat).toString().toDouble() / 1e6
-            // Endpunkt dieses Abschnitts in der Punktliste suchen
+            // Find the end point of this section in the point list
             var ende = startIdx
             var besteAbw = Double.MAX_VALUE
             for (k in startIdx until punkte.size) {

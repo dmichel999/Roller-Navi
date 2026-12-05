@@ -1,3 +1,4 @@
+// thought up by human, coded by ai
 package de.rollernavi.routing
 
 import android.content.Context
@@ -13,11 +14,10 @@ import java.net.URL
 import kotlin.math.floor
 
 /**
- * Verwaltung der BRouter-Kartendaten (5x5-Grad-Kacheln, z. B. E5_N45.rd5).
+ * Manages the BRouter map data (5x5 degree tiles, e.g. E5_N45.rd5).
  *
- * Der Download läuft direkt in der App (nicht über den Android-DownloadManager),
- * damit das Ende zuverlässig erkannt wird. Ein abgebrochener Download wird beim
- * nächsten Versuch fortgesetzt.
+ * The download runs inside the app (not via the Android DownloadManager) so the end
+ * is detected reliably. An interrupted download resumes on the next attempt.
  */
 object Kacheln {
     private const val QUELLE = "https://brouter.de/brouter/segments4/"
@@ -39,15 +39,15 @@ object Kacheln {
     }
 
     /**
-     * Lädt eine Kachel herunter. [fortschritt] bekommt (geladen, gesamt) in Bytes.
-     * Wirft eine IOException, wenn etwas schiefgeht.
+     * Downloads one tile. [fortschritt] receives (loaded, total) in bytes.
+     * Throws an IOException if something goes wrong.
      */
     suspend fun lade(context: Context, name: String, fortschritt: (Long, Long) -> Unit) = withContext(Dispatchers.IO) {
         val dir = ordner(context)
         val ziel = File(dir, name)
         val teil = File(dir, "$name.part")
 
-        // Reste älterer Versuche (z. B. vom DownloadManager in Version 0.1.0) entfernen
+        // Remove leftovers of older attempts (e.g. from the DownloadManager in version 0.1.0)
         dir.listFiles { f -> f.name.startsWith(name) && f != teil && f != ziel }?.forEach { it.delete() }
 
         var vorhanden = if (teil.exists()) teil.length() else 0L
@@ -70,7 +70,7 @@ object Kacheln {
                     anhaengen = false
                 }
                 416 -> {
-                    // Range nicht erfüllbar: Teil-Datei ist schon vollständig
+                    // Range not satisfiable: the partial file is already complete
                     if (!teil.renameTo(ziel)) throw IOException("Datei konnte nicht umbenannt werden")
                     return@withContext
                 }

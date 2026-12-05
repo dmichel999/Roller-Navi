@@ -1,31 +1,22 @@
+// thought up by human, coded by ai
 package de.rollernavi.daten
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLng
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 
 data class Treffer(val titel: String, val details: String, val punkt: LatLng)
 
-/** Adresssuche über Photon (OpenStreetMap-Daten, online). */
+/** Address search via Photon (OpenStreetMap data, online). */
 object Adresssuche {
     private const val QUELLE = "https://photon.komoot.io/api/"
 
-    suspend fun suche(text: String, nahe: LatLng?): List<Treffer> = withContext(Dispatchers.IO) {
+    /** Returns null if the service could not be reached. */
+    suspend fun suche(text: String, nahe: LatLng?): List<Treffer>? {
         val q = URLEncoder.encode(text, "UTF-8")
         val bias = nahe?.let { "&lat=${it.latitude}&lon=${it.longitude}" } ?: ""
-        val verbindung = (URL("$QUELLE?q=$q&lang=de&limit=6$bias").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            setRequestProperty("User-Agent", "RollerNavi/0.2 (Android)")
-        }
-        try {
-            if (verbindung.responseCode != 200) return@withContext emptyList()
-            val json = verbindung.inputStream.bufferedReader().use { it.readText() }
-            val features = JSONObject(json).getJSONArray("features")
+        return try {
+            val features = JSONObject(Netz.text("$QUELLE?q=$q&lang=de&limit=6$bias", zeitMs = 10_000)).getJSONArray("features")
             (0 until features.length()).map { i ->
                 val f = features.getJSONObject(i)
                 val c = f.getJSONObject("geometry").getJSONArray("coordinates")
@@ -43,9 +34,7 @@ object Adresssuche {
                 Treffer(titel, details, LatLng(c.getDouble(1), c.getDouble(0)))
             }
         } catch (e: Exception) {
-            emptyList()
-        } finally {
-            verbindung.disconnect()
+            null
         }
     }
 }

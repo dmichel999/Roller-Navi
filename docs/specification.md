@@ -1,6 +1,8 @@
-# Roller-Navi – Anforderungen
+# Roller-Navi – Spezifikation
 
-Stand: 05.12.2026 · Version 0.2 (Routing-Dienst entschieden: BRouter)
+Stand: 05.12.2026 · App-Version 26.12-Build.001b
+
+Quelle der Wahrheit für Funktionen und Regeln. Technische Entscheidungen stehen in [architecture.md](architecture.md), der Umsetzungsstand in Kapitel 11.
 
 ## 1. Ziel
 
@@ -23,15 +25,15 @@ Normale Navi-Apps können das nicht: Im Auto-Modus kann man nur Autobahnen abwä
 | Plattform | Android (native) |
 | Sprache | Kotlin |
 | Oberfläche | Jetpack Compose (Material 3, mit Dunkelmodus) |
-| Karte | MapLibre Native Android, Kartenkacheln von OpenFreeMap (Stil „Liberty“, dazu ein eigener Dunkel-Stil) |
+| Karte | MapLibre Native Android, Kartenkacheln von OpenFreeMap (Stil „Liberty“, dunkel vorerst der inoffizielle Stil „dark“) |
 | Routing | **BRouter**, offline auf dem Handy (MIT-Lizenz), eigenes Rollerprofil, das die App aus den Einstellungen erzeugt (siehe 4.5) |
 | Kartendaten fürs Routing | BRouter-Segmentdateien (5×5°-Kacheln, wöchentlich aktualisiert, ca. 100–250 MB pro Kachel) |
 | Adresssuche | Photon (OSM, online) |
 | Tankstellen | Overpass API (OSM-Daten) |
-| Regenradar | Bright Sky (Daten des Deutschen Wetterdiensts) oder RainViewer |
+| Regenradar | RainViewer (Radarbild), Bright Sky (Regenvorhersage, Daten des Deutschen Wetterdiensts) |
 | Sprachausgabe | Android TextToSpeech, Audio-Fokus für Bluetooth-Helm |
-| Lokale Datenbank | Room (SQLite) |
-| Einstellungen | Jetpack DataStore |
+| Lokale Daten | JSON-Dateien pro Fahrt (statt Room, siehe architecture.md) |
+| Einstellungen | SharedPreferences |
 | Live-Navigation | Foreground Service (läuft bei gesperrtem Bildschirm weiter) |
 | Build und Verteilung | GitHub Actions → GitHub Releases (signierte APK) |
 
@@ -147,16 +149,16 @@ Priorität: **M** = Muss (Version 1), **S** = Sollte, **K** = Kann (später).
 5. **Fahrt-Detail** – Karte mit Spur, Kennzahlen.
 6. **Einstellungen** – Routing-Modus, X km/h, Wünsche, Ansagen, Dunkelmodus, Rollersymbol, Datensicherung.
 
-## 7. Datenmodell (lokal, Room)
+## 7. Datenmodell (lokal)
 
-| Tabelle | Inhalt |
+| Ablage | Inhalt |
 |---|---|
-| `rollerprofil` | id, name, max_kmh, modus (streng / variante_b), schotter_meiden, ruhig_bevorzugen, symbol, farbe |
-| `favorit` | id, name, lat, lon, symbol |
-| `fahrt` | id, profil_id, start_zeit, end_zeit, start_name, ziel_name, distanz_m, dauer_s, v_avg, v_max, ausnahme_m |
-| `trackpunkt` | id, fahrt_id, zeit, lat, lon, geschwindigkeit, genauigkeit |
+| Einstellungen: `profile` (JSON) | id, name, maxKmh, farbe, varianteB, unbefestigtMeiden, ruhigBevorzugen |
+| Einstellungen: `favoriten` (JSON) | name, lat, lon |
+| `fahrten/<id>.json` | id (Startzeit), ende, meter, maxKmh, profil, ziel, ausnahmeM, punkte [lat, lon, zeit, kmh] |
+| `fahrten/index.json` | wie oben, ohne Punkte (für die Liste) |
 
-Allgemeine Einstellungen (Dunkelmodus, Ansagen, aktives Profil, heruntergeladene Kartenkacheln) liegen in DataStore.
+Allgemeine Einstellungen (Design, Ansagen, aktives Profil, Kartenebenen) liegen in SharedPreferences. Kartenkacheln fürs Routing liegen im App-Speicher (`segments4`).
 
 ## 8. Bewusst nicht enthalten
 
@@ -176,47 +178,47 @@ Allgemeine Einstellungen (Dunkelmodus, Ansagen, aktives Profil, heruntergeladene
 | BRouter | ✅ Kostenlos, offline, keine Anfragegrenzen. Kann `maxspeed`, `motorroad`, `highway`, `moped`, `access` und `surface` auswerten und Wege hart sperren. Liefert Sprachhinweise. Aktiv gepflegt (Version 1.7.10, Okt. 2026). **Gewählt.** |
 | Kraftfahrstraßen erkennen | ✅ In BRouter über `motorroad=yes`. |
 | Ausgeschildertes vs. gesetzliches Tempo | ✅ Teilweise: OSM unterscheidet Zahlenwerte (Schild) von `urban`/`rural` (nur gesetzlich). Fehlt die Angabe ganz, gelten Regeln nach Straßentyp (siehe 4.5). |
-| Kartenkacheln | ✅ OpenFreeMap: kostenlos, ohne Schlüssel. Der Dunkel-Stil dort ist nicht offiziell und wird nicht mehr gepflegt. Deshalb legen wir einen eigenen Dunkel-Stil in die App. |
+| Kartenkacheln | ✅ OpenFreeMap: kostenlos, ohne Schlüssel. Der Dunkel-Stil dort ist nicht offiziell und wird nicht mehr gepflegt. Ein eigener Dunkel-Stil ist geplant (siehe Kapitel 11). |
 | API-Schlüssel | ✅ Entfällt, keiner der gewählten Dienste braucht einen. |
 
 ### Noch offen (im Prototyp klären)
 
-- [ ] BRouter (`brouter-core`) direkt in die App einbauen – technisch umsetzen und prüfen.
+- [x] BRouter direkt in die App einbauen (Version 0.1.0).
 - [ ] Regel „vorsichtig“ für Straßen ohne Tempolimit an echten Strecken feinjustieren.
-- [ ] Download weiterer Kacheln, falls Fahrten über die Kachelgrenze hinausgehen.
+- [x] Download weiterer Kacheln, falls Fahrten über die Kachelgrenze hinausgehen (die App fragt nach).
 
 ### Erster Profiltest (05.12.2026, Profil `profile/roller.brf`, öffentlicher BRouter-Server)
 
 | Strecke | Auto (Vergleich) | Roller, streng 60 km/h |
 |---|---|---|
-| Friesenheim, Friesenheimer Hauptstraße → Lahr-Mietersheim, Mietersheimer Hauptstraße | 6,9 km, davon ca. 2,5 km B 3 mit 100 km/h und 0,5 km mit 70 km/h | 6,9 km, **keine Straße über 50 km/h**: Kreis- und Gemeindestraßen durch Lahr |
-| Lahr, Burgbühlstraße → Schlossplatz | 1,5 km | 1,9 km, keine Straße über 50 km/h. Die letzten 36 m führen durch die Fußgängerzone, die dort für Anlieger freigegeben ist (`motor_vehicle=destination`). |
+| Strecke A: Nachbarort → Stadtteil | 6,9 km, davon ca. 2,5 km Bundesstraße mit 100 km/h und 0,5 km mit 70 km/h | 6,9 km, **keine Straße über 50 km/h**: Kreis- und Gemeindestraßen durch die Stadt |
+| Strecke B: Wohngebiet → Innenstadt | 1,5 km | 1,9 km, keine Straße über 50 km/h. Die letzten 36 m führen durch die Fußgängerzone, die dort für Anlieger freigegeben ist (`motor_vehicle=destination`). |
 
 Erkenntnisse:
-- Die harte Sperre funktioniert: Die B 3 wird komplett umfahren, ohne Umweg in der Länge.
-- Auf der Strecke Friesenheim → Lahr nutzt die Route einen 854 m langen Abschnitt (Gemeindestraße), der in OSM nur mit `mofa=yes` markiert ist. **Geprüft: Er ist für Roller frei** (Bestätigung durch Nutzer).
+- Die harte Sperre funktioniert: Die Bundesstraße wird komplett umfahren, ohne Umweg in der Länge.
+- Auf Strecke A nutzt die Route einen 854 m langen Abschnitt (Gemeindestraße), der in OSM nur mit `mofa=yes` markiert ist. **Geprüft: Er ist für Roller frei** (Bestätigung durch Nutzer).
 - Die Fahrzeit-Schätzung von BRouter ist für Roller unbrauchbar. Die App berechnet die Fahrzeit selbst aus Strecke und Tempolimits.
 - Zu prüfen: Ansagen mit Straßennamen. Die BRouter-Daten enthalten wahrscheinlich keine Straßennamen. Sie müssen aus den Kartendaten oder der Adresssuche kommen.
 - Noch nicht getestet: Variante B, Abbiegeverbote.
 
 ### Zweiter Profiltest (05.12.2026): Anliegerstraßen und Ausnahme-Modus
 
-- **Anliegerstraßen sind jetzt gesperrt** (Entscheidung, siehe 9a). Im Ausnahme-Modus zählen sie wie zu schnelle Straßen: nur im Notfall und mit Bestätigung. Burgbühlstraße → Schlossplatz fährt jetzt 1,5 km ohne die Fußgängerzone.
-- **Ausnahme-Modus funktioniert:** Für Burgbühlstraße → Offenburg Bahnhof findet die strenge Regel keine Route. Der Ausnahme-Modus findet eine 21,8 km lange Route (Auto: 18,2 km) mit nur **271 m Regelverstoß**, einer Kreisstraße mit 70 km/h am südlichen Ortseingang von Offenburg. Genau dieser Abschnitt würde im Hinweis angezeigt und auf der Karte markiert.
+- **Anliegerstraßen sind jetzt gesperrt** (Entscheidung, siehe 9a). Im Ausnahme-Modus zählen sie wie zu schnelle Straßen: nur im Notfall und mit Bestätigung. Strecke B fährt jetzt 1,5 km ohne die Fußgängerzone.
+- **Ausnahme-Modus funktioniert:** Für Strecke C (Wohngebiet → Bahnhof der Nachbarstadt) findet die strenge Regel keine Route. Der Ausnahme-Modus findet eine 21,8 km lange Route (Auto: 18,2 km) mit nur **271 m Regelverstoß**, einer Kreisstraße mit 70 km/h am Ortseingang der Nachbarstadt. Genau dieser Abschnitt würde im Hinweis angezeigt und auf der Karte markiert.
 - Außerorts gibt es mit „streng 60“ oft keine durchgehende Route, weil Landstraßen 70–100 km/h haben. Die Ausnahme hält die Verstöße dann aber sehr kurz.
 
 ### Dritter Profiltest (05.12.2026): Variante B und Abbiegeverbote
 
 **Variante B**
-- Funktioniert wie definiert. Auf allen Teststrecken liefert sie aber **dieselben Ergebnisse wie „streng“**. Friesenheim → Mietersheim ist identisch, nach Offenburg gibt es auch mit Variante B keine Route.
+- Funktioniert wie definiert. Auf allen Teststrecken liefert sie aber **dieselben Ergebnisse wie „streng“**. Strecke A ist identisch, für Strecke C gibt es auch mit Variante B keine Route.
 - Grund: Die BRouter-Daten können „100 per Schild“ nicht von „100 per Gesetz“ unterscheiden, wenn in OSM die Zahl 100 steht. Das ist in Deutschland üblich (`maxspeed=100` + `source:maxspeed=DE:rural`, und `source:maxspeed` fehlt in den BRouter-Daten). Variante B greift nur, wo `maxspeed=DE:rural` steht oder die Angabe ganz fehlt.
-- Der Engpass nach Offenburg (271 m mit 70 km/h) ist ausgeschildert und damit auch in Variante B gesperrt.
+- Der Engpass auf Strecke C (271 m mit 70 km/h) ist ausgeschildert und damit auch in Variante B gesperrt.
 - **Entschieden:** Variante B bleibt wie definiert (siehe 9a).
 
 **Abbiegeverbote**
-- Getestet an echten Verboten in Lahr (aus OSM), jeweils mit und ohne Berücksichtigung:
-  - Tiergartenstraße → Alte Bahnhofstraße (Linksabbiegen verboten): **mit Verboten 203 m Umweg** (wie das Auto-Profil), ohne Verbote 58 m direkt.
-  - Geroldsecker Vorstadt → Stefanienstraße (Linksabbiegen verboten): **mit Verboten 131 m**, ohne Verbote 54 m direkt.
+- Getestet an echten Verboten (aus OSM), jeweils mit und ohne Berücksichtigung:
+  - Kreuzung 1 (Linksabbiegen verboten): **mit Verboten 203 m Umweg** (wie das Auto-Profil), ohne Verbote 58 m direkt.
+  - Kreuzung 2 (Linksabbiegen verboten): **mit Verboten 131 m**, ohne Verbote 54 m direkt.
 - **Ergebnis: Abbiegeverbote werden beachtet** (`considerTurnRestrictions = true` im Profil). Zwei weitere Testfälle waren nicht aussagekräftig, weil die Testpunkte die Kreuzung nicht nutzten.
 
 ## 9a. Entscheidungen
@@ -232,8 +234,8 @@ Erkenntnisse:
 | 05.12.2026 | Routing-Modus: „Streng nach km/h“ (Standard), Variante B in den Einstellungen umschaltbar |
 | 05.12.2026 | **Anliegerstraßen („Anlieger frei“) werden nicht befahren**, nur als Ausnahme mit Bestätigung |
 | 05.12.2026 | Variante B bleibt wie definiert, ohne eigene Landstraßen-Grenze. Bekannt: Sie wirkt wegen der OSM-Daten oft wie „streng“. |
-- [ ] Prüfen, welche Weg-Informationen BRouter pro Abschnitt liefert (für Tempolimit-Anzeige und Ausnahme-Hinweis).
-- [ ] Download der Kartenkacheln in der App: nur die benötigte Kachel (für eine Stadt meist eine, ca. 100–250 MB), Aktualisierung z. B. monatlich.
+- [x] Weg-Informationen pro Abschnitt kommen aus den BRouter-„messages“ (WayTags).
+- [x] Download der benötigten Kachel in der App. Offen: automatische Aktualisierung.
 
 ## 10. Etappen
 
@@ -242,3 +244,29 @@ Erkenntnisse:
 3. **Live-Navigation:** Ansagen, Hintergrundbetrieb, Bluetooth, Tempolimit, Neuberechnung.
 4. **Profil und Fahrdaten:** Aufzeichnung, Statistik, Fahrtenliste.
 5. **Extras:** Tankstellen, Regenradar, Datensicherung, Update-Hinweis.
+
+## 11. Umsetzungsstand (26.12-Build.001b)
+
+| ID | Stand |
+|---|---|
+| R1–R4 | ✅ Adresssuche, langes Tippen, Routing mit Ausnahme-Dialog, Länge/Fahrzeit |
+| R5 | ✅ Favoriten (Stern in der Routenkarte, Auswahl unter der Suche, Löschen in den Einstellungen) |
+| R6 | ✅ Zwischenziele (Plus in der Suche, langes Tippen, Tankstelle) |
+| R7 | ✅ Tankstellen entlang der Route (Overpass), antippen → als Zwischenziel |
+| R8 | ✅ Regenradar als Kartenebene, Regenwarnung für die nächsten 3 Stunden am Start |
+| N1–N8 | ✅ inkl. Hintergrundbetrieb mit Benachrichtigung (Foreground Service) |
+| N9 | ✅ Lautstärke, „nur wichtige Ansagen“, Ansage testen |
+| N10 | ✅ Bildschirm anlassen, abschaltbar |
+| D1 | ✅ Automatisch (System), hell, dunkel – Farben aus dem Design System. Offen: eigener Dunkel-Kartenstil, Umschalten nach Uhrzeit |
+| D2 | ✅ Roller-Symbol mit Fahrtrichtung, Farbe pro Rollerprofil wählbar |
+| P1 | ✅ Name und Symbol (Rollerfarbe). Kein Profilbild |
+| P2 | ✅ Mehrere Rollerprofile mit eigener Grenze, Variante B, Belag, ruhige Strecken |
+| P3, P4, P7 | ✅ Automatische Aufzeichnung bei Navigation, freie Aufzeichnung, Liste, Detail mit Spur, Löschen |
+| P5 | ✅ Kennzahlen pro Woche/Monat/Jahr/gesamt, Filter nach Profil, Balkendiagramm km pro Woche |
+| P6 | ⚠️ Nur Meterzahl der angenommenen Ausnahme-Abschnitte, keine Markierung in der Spur |
+| P8 | ✅ Sicherung/Wiederherstellung als JSON, GPX-Export |
+| S1, S2 | ✅ Update-Hinweis (GitHub), Hinweise bei fehlendem GPS/Internet |
+
+Offen:
+- Ansagen mit Straßennamen (BRouter-Daten enthalten keine Namen).
+- Feste Release-Signatur: vorbereitet, die Secrets muss der Besitzer einmal anlegen (siehe readme.md).

@@ -1,3 +1,4 @@
+// thought up by human, coded by ai
 package de.rollernavi.routing
 
 import android.content.Context
@@ -13,31 +14,44 @@ sealed interface Ergebnis {
     data class Fehler(val meldung: String) : Ergebnis
 }
 
+/** Routing settings of the active scooter profile. */
+data class Optionen(
+    val maxKmh: Int,
+    val varianteB: Boolean = false,
+    val unbefestigtMeiden: Boolean = true,
+    val ruhigBevorzugen: Boolean = false,
+)
+
 /**
- * Berechnet Routen offline mit der eingebauten BRouter-Bibliothek.
- * Für jede Kombination aus Tempo-Grenze und Modus wird eine eigene Profildatei
- * geschrieben, damit BRouter kein zwischengespeichertes Profil mit alten Werten nutzt.
+ * Offline routing with the embedded BRouter library.
+ * Every combination of options gets its own profile file so BRouter never reuses
+ * a cached profile with old values.
  */
 class RollerRouter(private val context: Context) {
 
     private val profilOrdner = File(context.filesDir, "profile")
 
-    private fun profilDatei(maxKmh: Int, soft: Boolean): File {
+    private fun profilDatei(o: Optionen, soft: Boolean): File {
         profilOrdner.mkdirs()
         val lookups = File(profilOrdner, "lookups.dat")
-        val vorlage = context.assets.open("roller.brf").bufferedReader().use { it.readText() }
-        // lookups.dat und Profile bei jedem App-Start einmal frisch schreiben (Version könnte sich geändert haben)
+        // Rewrite lookups.dat and profiles once per app start (the app version may have changed)
         if (!frischGeschrieben) {
             context.assets.open("lookups.dat").use { ein -> lookups.outputStream().use { ein.copyTo(it) } }
             profilOrdner.listFiles { f -> f.name.endsWith(".brf") }?.forEach { it.delete() }
             frischGeschrieben = true
         }
-        val datei = File(profilOrdner, "roller_${maxKmh}_${if (soft) "ausnahme" else "streng"}.brf")
+        fun b(w: Boolean) = if (w) "1" else "0"
+        val name = "roller_${o.maxKmh}_${b(o.varianteB)}${b(o.unbefestigtMeiden)}${b(o.ruhigBevorzugen)}_${if (soft) "ausnahme" else "streng"}.brf"
+        val datei = File(profilOrdner, name)
         if (!datei.exists()) {
+            val vorlage = context.assets.open("roller.brf").bufferedReader().use { it.readText() }
             val text = vorlage
-                .ersetzeWert("max_kmh", maxKmh.toString())
+                .ersetzeWert("max_kmh", o.maxKmh.toString())
                 .ersetzeWert("soft_mode", soft.toString())
-                // Modus 9: Abbiegehinweise ("voicehints") im GeoJSON
+                .ersetzeWert("variante_b", o.varianteB.toString())
+                .ersetzeWert("avoid_unpaved", o.unbefestigtMeiden.toString())
+                .ersetzeWert("prefer_quiet", o.ruhigBevorzugen.toString())
+                // Mode 9: turn instructions ("voicehints") in the GeoJSON
                 .ersetzeWert("turnInstructionMode", "9")
             datei.writeText(text)
         }
@@ -47,22 +61,24 @@ class RollerRouter(private val context: Context) {
     private fun String.ersetzeWert(name: String, wert: String): String =
         Regex("""(assign\s+$name\s*=\s*)\S+""").replace(this) { it.groupValues[1] + wert }
 
-    fun route(von: LatLng, nach: LatLng, maxKmh: Int, soft: Boolean, segmentOrdner: File): Ergebnis {
+    /** Route through all [punkte] (start, optional waypoints, destination). */
+    fun route(punkte: List<LatLng>, o: Optionen, soft: Boolean, segmentOrdner: File): Ergebnis {
+        if (punkte.size < 2) return Ergebnis.Fehler("Zu wenige Punkte")
         return try {
             val rc = RoutingContext()
-            rc.localFunction = profilDatei(maxKmh, soft).absolutePath
+            rc.localFunction = profilDatei(o, soft).absolutePath
             val sammler = RoutingParamCollector()
-            val punkte = sammler.getWayPointList("${von.longitude},${von.latitude}|${nach.longitude},${nach.latitude}")
-            sammler.setParams(rc, punkte, HashMap())
+            val wps = sammler.getWayPointList(punkte.joinToString("|") { "${it.longitude},${it.latitude}" })
+            sammler.setParams(rc, wps, HashMap())
 
-            val engine = RoutingEngine(null, null, segmentOrdner, punkte, rc, RoutingEngine.BROUTER_ENGINEMODE_ROUTING)
+            val engine = RoutingEngine(null, null, segmentOrdner, wps, rc, RoutingEngine.BROUTER_ENGINEMODE_ROUTING)
             engine.quite = true
-            engine.doRun(60_000L)
+            engine.doRun(90_000L)
 
             engine.errorMessage?.let { return Ergebnis.Fehler(it) }
             val track = engine.foundTrack ?: return Ergebnis.Fehler("Keine Route gefunden")
             val json = FormatJson(rc).format(track)
-            Ergebnis.Ok(RouteParser.parse(json, maxKmh, ausnahme = soft))
+            Ergebnis.Ok(RouteParser.parse(json, o.maxKmh, ausnahme = soft))
         } catch (e: Exception) {
             Ergebnis.Fehler(e.message ?: e.javaClass.simpleName)
         }

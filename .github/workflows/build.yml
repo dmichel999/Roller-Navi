@@ -28,24 +28,48 @@ jobs:
       - name: BRouter holen
         run: bash scripts/hole-brouter.sh
 
-      - name: Versionsnummer festlegen
+      # The version lives only in app/build.gradle.kts (appVersion)
+      - name: Version lesen
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          else
-            echo "VERSION_NAME=0.1.${GITHUB_RUN_NUMBER}-dev" >> "$GITHUB_ENV"
+          VERSION=$(sed -n 's/^val appVersion = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $VERSION in app/build.gradle.kts"
+            exit 1
           fi
-          echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
-      - name: APK bauen
-        run: gradle --no-daemon assembleRelease
+      # Fixed signature from GitHub secrets (see scripts/signatur-erstellen.sh); without
+      # secrets the build falls back to the debug signature
+      - name: Signatur bereitstellen
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/rollernavi.p12"
+            echo "SIGNING_STORE_FILE=$RUNNER_TEMP/rollernavi.p12" >> "$GITHUB_ENV"
+            echo "SIGNING_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "Feste Signatur aktiv."
+          else
+            echo "::warning::Keine feste Signatur hinterlegt, APK wird mit Debug-Signatur gebaut."
+          fi
+
+      - name: Tests und APK bauen
+        run: gradle --no-daemon testReleaseUnitTest assembleRelease
 
       - name: APK umbenennen
-        run: mv app/build/outputs/apk/release/app-release.apk "RollerNavi-${VERSION_NAME}.apk"
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            NAME="RollerNavi-${VERSION_NAME}"
+          else
+            NAME="RollerNavi-${VERSION_NAME}-dev${GITHUB_RUN_NUMBER}"
+          fi
+          echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
+          mv app/build/outputs/apk/release/app-release.apk "$NAME.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RollerNavi-${{ env.VERSION_NAME }}
+          name: ${{ env.APK_NAME }}
           path: RollerNavi-*.apk
 
       - name: GitHub-Release anlegen (nur bei Tags v*)
@@ -53,4 +77,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: RollerNavi-*.apk
-          generate_release_notes: true
+          body_path: docs/release-text.md

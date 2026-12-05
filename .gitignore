@@ -14,3 +14,7 @@ app/src/main/assets/lookups.dat
 .claude/
 .idea/
 .DS_Store
+.vscode/
+.env
+dist/
+*.p12

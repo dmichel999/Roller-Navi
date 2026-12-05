@@ -1,3 +1,4 @@
+// thought up by human, coded by ai
 package de.rollernavi.navigation
 
 import de.rollernavi.routing.Hinweis
@@ -7,19 +8,19 @@ import org.maplibre.android.geometry.LatLng
 import kotlin.math.cos
 import kotlin.math.hypot
 
-/** Verfolgt die eigene Position entlang einer Route. */
+/** Tracks the own position along a route. */
 class Navigator(val route: Route) {
 
     data class Stand(
-        /** Gefahrene Strecke entlang der Route in Metern. */
+        /** Distance travelled along the route in metres. */
         val entlangM: Double,
-        /** Abstand der Position von der Route in Metern. */
+        /** Distance of the position from the route in metres. */
         val abweichungM: Double,
         val naechster: Hinweis?,
         val bisHinweisM: Double,
         val restM: Double,
         val tempolimit: Int?,
-        /** Position auf der Route (für die Kartenanzeige). */
+        /** Position snapped to the route (for the map). */
         val aufRoute: LatLng,
     )
 
@@ -36,7 +37,7 @@ class Navigator(val route: Route) {
     fun aktualisiere(p: LatLng): Stand {
         var (bestIdx, bestT, bestD) = suche(p, maxOf(0, fortschritt - 5), minOf(punkte.size - 2, fortschritt + 300))
         if (bestD > 80) {
-            // Weit weg vom erwarteten Stück: ganze Route durchsuchen
+            // Far away from the expected segment: search the whole route
             val g = suche(p, 0, punkte.size - 2)
             bestIdx = g.first; bestT = g.second; bestD = g.third
         }
@@ -62,7 +63,7 @@ class Navigator(val route: Route) {
         )
     }
 
-    /** Liefert (Segmentindex, Anteil 0..1, Abstand in m) des nächstgelegenen Routenstücks. */
+    /** Returns (segment index, fraction 0..1, distance in m) of the nearest route segment. */
     private fun suche(p: LatLng, von: Int, bis: Int): Triple<Int, Double, Double> {
         if (punkte.size < 2) return Triple(0, 0.0, if (punkte.isEmpty()) 0.0 else meter(p, punkte[0]))
         var best = Triple(von, 0.0, Double.MAX_VALUE)
