@@ -22,8 +22,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.rollernavi.karte.KartenAnsicht
@@ -41,6 +43,14 @@ private fun km(meter: Int) = String.format(Locale.GERMANY, "%.1f km", meter / 10
 @Composable
 fun RollerNaviApp(vm: HauptViewModel = viewModel()) {
     val dunkel = isSystemInDarkTheme()
+
+    // Bildschirm während des Downloads anlassen, damit Android ihn nicht unterbricht
+    val ansicht = LocalView.current
+    val laedt = vm.downloadFortschritt != null
+    DisposableEffect(laedt) {
+        ansicht.keepScreenOn = laedt
+        onDispose { ansicht.keepScreenOn = false }
+    }
 
     Box(Modifier.fillMaxSize()) {
         KartenAnsicht(
@@ -128,7 +138,8 @@ fun RollerNaviApp(vm: HauptViewModel = viewModel()) {
                 Text(
                     "Für diese Strecke fehlen Kartendaten fürs Routing: " +
                         vm.fehlendeKacheln.joinToString() +
-                        ". Je Datei ca. 100–250 MB, WLAN empfohlen. Danach rechnet die App offline."
+                        ". Je Datei ca. 100–250 MB, WLAN empfohlen. Bitte die App während des Downloads " +
+                        "geöffnet lassen. Danach rechnet die App offline."
                 )
             },
             confirmButton = { TextButton(onClick = vm::kachelnLaden) { Text("Herunterladen") } },

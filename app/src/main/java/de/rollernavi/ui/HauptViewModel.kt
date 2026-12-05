@@ -12,7 +12,6 @@ import de.rollernavi.routing.Kacheln
 import de.rollernavi.routing.RollerRouter
 import de.rollernavi.routing.Route
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLng
@@ -106,23 +105,23 @@ class HauptViewModel(private val app: Application) : AndroidViewModel(app) {
     fun kachelnLaden() {
         val namen = fehlendeKacheln
         fehlendeKacheln = emptyList()
-        val ids = namen.map { Kacheln.starteDownload(app, it) }
         viewModelScope.launch {
-            status = "Kartendaten werden geladen …"
             downloadFortschritt = 0f
-            while (true) {
-                val stand = Kacheln.stand(app, ids)
-                if (stand.gesamt > 0) downloadFortschritt = stand.geladen.toFloat() / stand.gesamt
-                if (stand.fehler) {
-                    status = "Download fehlgeschlagen. Bitte später erneut versuchen."
-                    break
+            try {
+                namen.forEachIndexed { i, name ->
+                    Kacheln.lade(app, name) { geladen, gesamt ->
+                        val mb = geladen / 1_000_000
+                        val gesamtMb = gesamt / 1_000_000
+                        // Rückruf kommt aus dem Download-Thread, Zustand im Hauptthread setzen
+                        viewModelScope.launch {
+                            if (gesamt > 0) downloadFortschritt = geladen.toFloat() / gesamt
+                            status = "Kartendaten ${i + 1}/${namen.size} ($name): $mb von $gesamtMb MB …"
+                        }
+                    }
                 }
-                if (stand.fertig) {
-                    Kacheln.abschliessen(app)
-                    status = "Kartendaten geladen."
-                    break
-                }
-                delay(1000)
+                status = "Kartendaten geladen."
+            } catch (e: Exception) {
+                status = "Download fehlgeschlagen: ${e.message}. Tippe auf „Neu berechnen“, um fortzusetzen."
             }
             downloadFortschritt = null
             if (Kacheln.fehlende(app, listOfNotNull(start, ziel)).isEmpty()) berechne()

@@ -1,13 +1,24 @@
 package de.rollernavi.routing
 
-import android.app.DownloadManager
 import android.content.Context
-import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLng
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.math.floor
 
-/** Verwaltung der BRouter-Kartendaten (5x5-Grad-Kacheln, z. B. E5_N45.rd5). */
+/**
+ * Verwaltung der BRouter-Kartendaten (5x5-Grad-Kacheln, z. B. E5_N45.rd5).
+ *
+ * Der Download läuft direkt in der App (nicht über den Android-DownloadManager),
+ * damit das Ende zuverlässig erkannt wird. Ein abgebrochener Download wird beim
+ * nächsten Versuch fortgesetzt.
+ */
 object Kacheln {
     private const val QUELLE = "https://brouter.de/brouter/segments4/"
 
@@ -27,43 +38,73 @@ object Kacheln {
         return punkte.map { name(it) }.distinct().filter { !File(dir, it).exists() }
     }
 
-    /** Startet den Download über den Android-DownloadManager. Gibt die Download-ID zurück. */
-    fun starteDownload(context: Context, name: String): Long {
-        val dm = context.getSystemService(DownloadManager::class.java)
-        File(ordner(context), "$name.part").delete()
-        val anfrage = DownloadManager.Request(Uri.parse(QUELLE + name))
-            .setTitle("Roller-Navi: Kartendaten $name")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(context, null, "segments4/$name.part")
-        return dm.enqueue(anfrage)
-    }
+    /**
+     * Lädt eine Kachel herunter. [fortschritt] bekommt (geladen, gesamt) in Bytes.
+     * Wirft eine IOException, wenn etwas schiefgeht.
+     */
+    suspend fun lade(context: Context, name: String, fortschritt: (Long, Long) -> Unit) = withContext(Dispatchers.IO) {
+        val dir = ordner(context)
+        val ziel = File(dir, name)
+        val teil = File(dir, "$name.part")
 
-    data class Stand(val geladen: Long, val gesamt: Long, val fertig: Boolean, val fehler: Boolean)
+        // Reste älterer Versuche (z. B. vom DownloadManager in Version 0.1.0) entfernen
+        dir.listFiles { f -> f.name.startsWith(name) && f != teil && f != ziel }?.forEach { it.delete() }
 
-    fun stand(context: Context, ids: List<Long>): Stand {
-        val dm = context.getSystemService(DownloadManager::class.java)
-        var geladen = 0L
-        var gesamt = 0L
-        var fertig = true
-        var fehler = false
-        dm.query(DownloadManager.Query().setFilterById(*ids.toLongArray())).use { c ->
-            while (c.moveToNext()) {
-                geladen += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0)
-                gesamt += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)).coerceAtLeast(0)
-                when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
-                    DownloadManager.STATUS_SUCCESSFUL -> Unit
-                    DownloadManager.STATUS_FAILED -> fehler = true
-                    else -> fertig = false
+        var vorhanden = if (teil.exists()) teil.length() else 0L
+        val verbindung = (URL(QUELLE + name).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            if (vorhanden > 0) setRequestProperty("Range", "bytes=$vorhanden-")
+        }
+        try {
+            val gesamt: Long
+            val anhaengen: Boolean
+            when (val code = verbindung.responseCode) {
+                HttpURLConnection.HTTP_PARTIAL -> {
+                    gesamt = vorhanden + verbindung.contentLengthLong
+                    anhaengen = true
+                }
+                HttpURLConnection.HTTP_OK -> {
+                    vorhanden = 0
+                    gesamt = verbindung.contentLengthLong
+                    anhaengen = false
+                }
+                416 -> {
+                    // Range nicht erfüllbar: Teil-Datei ist schon vollständig
+                    if (!teil.renameTo(ziel)) throw IOException("Datei konnte nicht umbenannt werden")
+                    return@withContext
+                }
+                else -> throw IOException("Server antwortet mit HTTP $code")
+            }
+
+            var geladen = vorhanden
+            var letzteMeldung = 0L
+            fortschritt(geladen, gesamt)
+            verbindung.inputStream.use { ein ->
+                FileOutputStream(teil, anhaengen).use { aus ->
+                    val puffer = ByteArray(64 * 1024)
+                    while (true) {
+                        ensureActive()
+                        val n = ein.read(puffer)
+                        if (n < 0) break
+                        aus.write(puffer, 0, n)
+                        geladen += n
+                        val jetzt = System.currentTimeMillis()
+                        if (jetzt - letzteMeldung > 300) {
+                            fortschritt(geladen, gesamt)
+                            letzteMeldung = jetzt
+                        }
+                    }
                 }
             }
-        }
-        return Stand(geladen, gesamt, fertig, fehler)
-    }
+            fortschritt(geladen, gesamt)
 
-    /** Fertige .part-Dateien in .rd5 umbenennen. */
-    fun abschliessen(context: Context) {
-        ordner(context).listFiles { f -> f.name.endsWith(".rd5.part") }?.forEach { teil ->
-            teil.renameTo(File(teil.parentFile, teil.name.removeSuffix(".part")))
+            if (gesamt > 0 && teil.length() != gesamt) {
+                throw IOException("Download unvollständig (${teil.length()} von $gesamt Bytes). Bitte erneut versuchen.")
+            }
+            if (!teil.renameTo(ziel)) throw IOException("Datei konnte nicht umbenannt werden")
+        } finally {
+            verbindung.disconnect()
         }
     }
 }
