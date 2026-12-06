@@ -18,6 +18,14 @@ class Einstellungen(context: Context) {
         get() = prefs.getString("design", "auto") ?: "auto"
         set(w) = prefs.edit().putString("design", w).apply()
 
+    /** Material You: colours from the wallpaper (Android 12+) instead of the design system. */
+    var dynamischeFarben: Boolean get() = bool("dynamische_farben", false); set(w) = setze("dynamische_farben", w)
+
+    /** Position symbol on the map: "pfeil" (arrow in a circle) or "roller" (scooter from above). */
+    var positionsSymbol: String
+        get() = prefs.getString("positions_symbol", "pfeil") ?: "pfeil"
+        set(w) = prefs.edit().putString("positions_symbol", w).apply()
+
     var ansagen: Boolean get() = bool("ansagen", true); set(w) = setze("ansagen", w)
     var nurWichtige: Boolean get() = bool("nur_wichtige", false); set(w) = setze("nur_wichtige", w)
     var lautstaerke: Float

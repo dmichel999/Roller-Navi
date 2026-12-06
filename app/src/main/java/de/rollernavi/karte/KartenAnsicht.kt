@@ -18,11 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import de.rollernavi.R
 import de.rollernavi.daten.Tankstelle
 import de.rollernavi.routing.Route
 import org.maplibre.android.camera.CameraPosition
@@ -48,8 +46,8 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 private const val STIL_HELL = "https://tiles.openfreemap.org/styles/liberty"
-// Unofficial dark style of OpenFreeMap
-private const val STIL_DUNKEL = "https://tiles.openfreemap.org/styles/dark"
+// Own dark style, generated from liberty by scripts/dunkler-kartenstil.py
+private const val STIL_DUNKEL_ASSET = "karte_dunkel.json"
 
 // Neutral start view (centre of Germany) until the first location fix arrives
 private val START_ANSICHT = LatLng(51.16, 10.45)
@@ -66,6 +64,9 @@ fun KartenAnsicht(
     folgen: Boolean,
     dunkel: Boolean,
     rollerFarbe: Int,
+    positionsSymbol: String,
+    /** Incremented by the "my location" button to centre the map once. */
+    zentrieren: Int,
     tankstellen: List<Tankstelle>,
     spur: List<LatLng>?,
     radarUrl: String?,
@@ -79,6 +80,7 @@ fun KartenAnsicht(
     var stil by remember { mutableStateOf<Style?>(null) }
     val langTipp by rememberUpdatedState(onLangTipp)
     val tankTipp by rememberUpdatedState(onTankstelleTipp)
+    val dunklerStil = remember { context.assets.open(STIL_DUNKEL_ASSET).bufferedReader().use { it.readText() } }
 
     DisposableEffect(lifecycle) {
         val beobachter = LifecycleEventObserver { _, ereignis ->
@@ -118,15 +120,23 @@ fun KartenAnsicht(
     LaunchedEffect(karte, dunkel) {
         val m = karte ?: return@LaunchedEffect
         stil = null
-        m.setStyle(Style.Builder().fromUri(if (dunkel) STIL_DUNKEL else STIL_HELL)) { s ->
+        val builder = if (dunkel) Style.Builder().fromJson(dunklerStil) else Style.Builder().fromUri(STIL_HELL)
+        m.setStyle(builder) { s ->
             KartenEbenen.einrichten(s)
             stil = s
         }
     }
 
-    LaunchedEffect(stil, rollerFarbe) {
+    LaunchedEffect(stil, rollerFarbe, positionsSymbol) {
         val s = stil ?: return@LaunchedEffect
-        s.addImage("roller", rollerBild(context, rollerFarbe))
+        val bild = if (positionsSymbol == "roller") rollerVonOben(context, rollerFarbe) else pfeilImKreis(context, rollerFarbe)
+        s.addImage("roller", bild)
+    }
+
+    LaunchedEffect(zentrieren) {
+        val m = karte ?: return@LaunchedEffect
+        val p = position ?: return@LaunchedEffect
+        if (zentrieren > 0) m.easeCamera(CameraUpdateFactory.newLatLngZoom(p, maxOf(m.cameraPosition.zoom, 15.0)), 600)
     }
 
     LaunchedEffect(stil, start, ziel, zwischen, route) {
@@ -187,31 +197,45 @@ fun KartenAnsicht(
     AndroidView(factory = { mapView }, modifier = modifier)
 }
 
-/** Position symbol: coloured disc with a white scooter and a heading tip, rotated by the map. */
-private fun rollerBild(context: Context, farbe: Int): Bitmap {
-    val d = context.resources.displayMetrics.density
-    val groesse = (52 * d).toInt()
-    val bild = Bitmap.createBitmap(groesse, groesse, Bitmap.Config.ARGB_8888)
+/** Position symbol A: coloured disc with white ring and heading arrow (rotated by the map). */
+private fun pfeilImKreis(context: Context, farbe: Int): Bitmap = zeichne(context, 44) { c ->
+    val weiss = pinsel(android.graphics.Color.WHITE)
+    c.drawCircle(24f, 24f, 22f, pinsel(farbe, 0x33))
+    c.drawCircle(24f, 24f, 14f, weiss)
+    c.drawCircle(24f, 24f, 11.5f, pinsel(farbe))
+    c.drawPath(Path().apply { moveTo(24f, 15f); lineTo(30.5f, 31f); lineTo(24f, 27.2f); lineTo(17.5f, 31f); close() }, weiss)
+}
+
+/** Position symbol D: the scooter seen from above, pointing in riding direction. */
+private fun rollerVonOben(context: Context, farbe: Int): Bitmap = zeichne(context, 52) { c ->
+    val f = pinsel(farbe)
+    val weiss = pinsel(android.graphics.Color.WHITE)
+    val sitz = pinsel(0xFF0B3B4A.toInt())
+    c.drawCircle(24f, 24f, 22f, pinsel(farbe, 0x30))
+    val lenker = Paint(f).apply { style = Paint.Style.STROKE; strokeWidth = 3.4f; strokeCap = Paint.Cap.ROUND }
+    val lenkerRand = Paint(lenker).apply { color = android.graphics.Color.WHITE; strokeWidth = 6f }
+    c.drawLine(14f, 12f, 34f, 12f, lenkerRand)
+    c.drawLine(14f, 12f, 34f, 12f, lenker)
+    fun rund(l: Float, o: Float, r: Float, u: Float, rad: Float, p: Paint) = c.drawRoundRect(RectF(l, o, r, u), rad, rad, p)
+    rund(19.5f, 3.5f, 28.5f, 17.5f, 4.5f, weiss)
+    rund(21f, 5f, 27f, 16f, 3f, f)
+    rund(15.5f, 12.5f, 32.5f, 37.5f, 8.5f, weiss)
+    rund(17f, 14f, 31f, 36f, 7f, f)
+    rund(20f, 21f, 28f, 32f, 4f, sitz)
+    rund(19.5f, 32.5f, 28.5f, 45.5f, 4.5f, weiss)
+    rund(21f, 34f, 27f, 44f, 3f, f)
+}
+
+private fun pinsel(farbe: Int, alpha: Int = 0xFF) =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (farbe and 0x00FFFFFF) or (alpha shl 24) }
+
+/** Draws in a 48x48 unit box scaled to [dp] density-independent pixels. */
+private fun zeichne(context: Context, dp: Int, inhalt: (Canvas) -> Unit): Bitmap {
+    val px = (dp * context.resources.displayMetrics.density).toInt()
+    val bild = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
     val c = Canvas(bild)
-    val mitte = groesse / 2f
-    val r = groesse * 0.31f
-    val pinsel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = farbe }
-    val weiss = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
-    val spitze = Path().apply {
-        moveTo(mitte, 0f)
-        lineTo(mitte - r * 0.62f, mitte - r * 0.6f)
-        lineTo(mitte + r * 0.62f, mitte - r * 0.6f)
-        close()
-    }
-    c.drawPath(spitze, pinsel)
-    c.drawCircle(mitte, mitte, r + 3 * d, weiss)
-    c.drawCircle(mitte, mitte, r, pinsel)
-    ContextCompat.getDrawable(context, R.drawable.ic_roller_glyph)?.mutate()?.let { g ->
-        g.setTint(android.graphics.Color.WHITE)
-        val h = (r * 0.75f).toInt()
-        g.setBounds((mitte - h).toInt(), (mitte - h).toInt(), (mitte + h).toInt(), (mitte + h).toInt())
-        g.draw(c)
-    }
+    c.scale(px / 48f, px / 48f)
+    inhalt(c)
     return bild
 }
 

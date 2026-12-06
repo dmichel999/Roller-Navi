@@ -1,11 +1,15 @@
 // thought up by human, coded by ai
 package de.rollernavi.ui
 
+import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 
 // Colours taken from the private design system (css/design-tokens.css), light and dark
 private val Hell = lightColorScheme(
@@ -42,7 +46,16 @@ private val Dunkel = darkColorScheme(
     errorContainer = Color(0xFF6D2436), onErrorContainer = Color(0xFFF4C8D3),
 )
 
+/** Whether wallpaper colours (Material You) are available on this device. */
+val dynamischeFarbenMoeglich: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
 @Composable
-fun RollerNaviTheme(dunkel: Boolean, inhalt: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dunkel) Dunkel else Hell, content = inhalt)
+fun RollerNaviTheme(dunkel: Boolean, dynamisch: Boolean, inhalt: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val farben = when {
+        dynamisch && dynamischeFarbenMoeglich -> if (dunkel) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        dunkel -> Dunkel
+        else -> Hell
+    }
+    MaterialTheme(colorScheme = farben, content = inhalt)
 }

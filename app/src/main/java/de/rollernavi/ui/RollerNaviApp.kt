@@ -2,6 +2,7 @@
 package de.rollernavi.ui
 
 import android.Manifest
+import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +18,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -33,7 +36,13 @@ fun RollerNaviApp(vm: HauptViewModel = viewModel()) {
         else -> isSystemInDarkTheme()
     }
 
-    RollerNaviTheme(dunkel) {
+    RollerNaviTheme(dunkel, vm.dynamischeFarben) {
+        // Status bar icons follow the app theme, not only the system setting
+        val ansichtFenster = LocalView.current
+        val activity = ansichtFenster.context as? Activity
+        SideEffect {
+            activity?.window?.let { w -> WindowCompat.getInsetsController(w, ansichtFenster).isAppearanceLightStatusBars = !dunkel }
+        }
         // Ask for location (and notifications on Android 13+) once at start
         val erlaubnis = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { e ->
             if (e[Manifest.permission.ACCESS_FINE_LOCATION] == true || e[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
@@ -70,6 +79,8 @@ fun RollerNaviApp(vm: HauptViewModel = viewModel()) {
                 folgen = vm.navigiert,
                 dunkel = dunkel,
                 rollerFarbe = vm.profil.farbe,
+                positionsSymbol = vm.positionsSymbol,
+                zentrieren = vm.zentrieren,
                 tankstellen = vm.tankstellen,
                 spur = fahrt?.punkte?.map { LatLng(it.lat, it.lon) },
                 radarUrl = vm.radarUrl,

@@ -19,6 +19,7 @@ import de.rollernavi.daten.Fahrtenbuch
 import de.rollernavi.daten.Favorit
 import de.rollernavi.daten.FavoritJson
 import de.rollernavi.daten.Netz
+import de.rollernavi.daten.NeueVersion
 import de.rollernavi.daten.ProfilJson
 import de.rollernavi.daten.RollerProfil
 import de.rollernavi.daten.Tankstelle
@@ -32,6 +33,7 @@ import de.rollernavi.navigation.Navigator
 import de.rollernavi.navigation.Sprache
 import de.rollernavi.navigation.Standort
 import de.rollernavi.routing.Ergebnis
+import de.rollernavi.routing.KachelInfo
 import de.rollernavi.routing.Kacheln
 import de.rollernavi.routing.Optionen
 import de.rollernavi.routing.RollerRouter
@@ -60,7 +62,10 @@ class HauptViewModel(private val app: Application) : AndroidViewModel(app) {
     var peilung by mutableStateOf(0f); private set
     var gpsAus by mutableStateOf(false); private set
     var offline by mutableStateOf(false); private set
-    var updateVersion by mutableStateOf<String?>(null); private set
+    var updateVersion by mutableStateOf<NeueVersion?>(null); private set
+    var updateFortschritt by mutableStateOf<Float?>(null); private set
+    /** Incremented to centre the map on the own position. */
+    var zentrieren by mutableStateOf(0); private set
 
     // --- Planning ---
     /** Only set when no own location is available (start chosen by long press). */
@@ -89,6 +94,9 @@ class HauptViewModel(private val app: Application) : AndroidViewModel(app) {
     // --- Pages and settings ---
     var seite by mutableStateOf(Seite.KARTE)
     var design by mutableStateOf(einstellungen.design); private set
+    var dynamischeFarben by mutableStateOf(einstellungen.dynamischeFarben); private set
+    var positionsSymbol by mutableStateOf(einstellungen.positionsSymbol); private set
+    var kartendaten by mutableStateOf<List<KachelInfo>>(emptyList()); private set
     var ansagen by mutableStateOf(einstellungen.ansagen); private set
     var nurWichtige by mutableStateOf(einstellungen.nurWichtige); private set
     var lautstaerke by mutableStateOf(einstellungen.lautstaerke); private set
@@ -391,6 +399,11 @@ class HauptViewModel(private val app: Application) : AndroidViewModel(app) {
     fun kachelnLaden() {
         val namen = fehlendeKacheln
         fehlendeKacheln = emptyList()
+        ladeKacheln(namen, danachRechnen = true)
+    }
+
+    private fun ladeKacheln(namen: List<String>, danachRechnen: Boolean) {
+        if (downloadFortschritt != null) return
         viewModelScope.launch {
             downloadFortschritt = 0f
             try {
@@ -407,8 +420,9 @@ class HauptViewModel(private val app: Application) : AndroidViewModel(app) {
                 status = "Download fehlgeschlagen: ${e.message}. Ziel erneut wählen, um fortzusetzen."
             }
             downloadFortschritt = null
+            kartendatenLesen()
             val von = start
-            if (von != null && ziel != null && Kacheln.fehlende(app, routenPunkte(von)).isEmpty()) berechne()
+            if (danachRechnen && von != null && ziel != null && Kacheln.fehlende(app, routenPunkte(von)).isEmpty()) berechne()
         }
     }
 
@@ -416,6 +430,52 @@ class HauptViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun setzeDesign(w: String) {
         design = w; einstellungen.design = w
+    }
+
+    fun setzeDynamischeFarben(an: Boolean) {
+        dynamischeFarben = an; einstellungen.dynamischeFarben = an
+    }
+
+    fun setzePositionsSymbol(w: String) {
+        positionsSymbol = w; einstellungen.positionsSymbol = w
+    }
+
+    fun zentriere() {
+        if (position == null) status = "Noch kein Standort. Ist GPS an?" else zentrieren++
+    }
+
+    fun kartendatenLesen() {
+        kartendaten = Kacheln.vorhandene(app)
+    }
+
+    fun kachelAktualisieren(name: String) {
+        if (offline) {
+            status = "Zum Aktualisieren wird Internet gebraucht."
+            return
+        }
+        ladeKacheln(listOf(name), danachRechnen = false)
+    }
+
+    fun kachelLoeschen(name: String) {
+        Kacheln.loesche(app, name)
+        kartendatenLesen()
+    }
+
+    fun updateInstallieren() {
+        val neu = updateVersion ?: return
+        val url = neu.apkUrl ?: return
+        if (updateFortschritt != null) return
+        viewModelScope.launch {
+            updateFortschritt = 0f
+            try {
+                val apk = Aktualisierung.ladeApk(app, url) { p -> viewModelScope.launch { updateFortschritt = p } }
+                updateFortschritt = null
+                Aktualisierung.installieren(app, apk)
+            } catch (e: Exception) {
+                updateFortschritt = null
+                status = "Update konnte nicht geladen werden (${e.message}). Später erneut versuchen."
+            }
+        }
     }
 
     fun setzeAnsagen(an: Boolean) {

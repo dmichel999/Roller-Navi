@@ -19,6 +19,9 @@ import kotlin.math.floor
  * The download runs inside the app (not via the Android DownloadManager) so the end
  * is detected reliably. An interrupted download resumes on the next attempt.
  */
+/** A downloaded routing tile for the settings overview. */
+data class KachelInfo(val name: String, val bytes: Long, val stand: Long)
+
 object Kacheln {
     private const val QUELLE = "https://brouter.de/brouter/segments4/"
 
@@ -38,8 +41,19 @@ object Kacheln {
         return punkte.map { name(it) }.distinct().filter { !File(dir, it).exists() }
     }
 
+    /** Tiles stored on the phone. They stay until the app is uninstalled or the user deletes them. */
+    fun vorhandene(context: Context): List<KachelInfo> =
+        ordner(context).listFiles { f -> f.name.endsWith(".rd5") }
+            ?.map { KachelInfo(it.name, it.length(), it.lastModified()) }
+            ?.sortedBy { it.name } ?: emptyList()
+
+    fun loesche(context: Context, name: String) {
+        File(ordner(context), name).delete()
+        File(ordner(context), "$name.part").delete()
+    }
+
     /**
-     * Downloads one tile. [fortschritt] receives (loaded, total) in bytes.
+     * Downloads one tile (also replaces an existing one when updating). [fortschritt] receives (loaded, total) in bytes.
      * Throws an IOException if something goes wrong.
      */
     suspend fun lade(context: Context, name: String, fortschritt: (Long, Long) -> Unit) = withContext(Dispatchers.IO) {

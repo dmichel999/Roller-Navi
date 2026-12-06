@@ -3,46 +3,57 @@ package de.rollernavi.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -57,8 +68,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import de.rollernavi.R
 import de.rollernavi.daten.Aktualisierung
 import de.rollernavi.daten.Fahrt
 import kotlin.math.roundToInt
@@ -78,36 +91,56 @@ fun BoxScope.PlanungsAnsicht(vm: HauptViewModel) {
         if (vm.suchText.isEmpty() && vm.route == null && vm.treffer.isEmpty() && vm.favoriten.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 vm.favoriten.forEach { f ->
-                    FilledTonalButton(onClick = { vm.favoritGewaehlt(f) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Icon(Icons.Filled.Star, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text(f.name)
-                    }
+                    AssistChip(
+                        onClick = { vm.favoritGewaehlt(f) },
+                        label = { Text(f.name) },
+                        leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+                        colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        elevation = AssistChipDefaults.assistChipElevation(elevation = 3.dp),
+                        border = null,
+                    )
                 }
             }
         }
         StatusKarte(vm)
     }
 
-    val unten = Modifier
-        .align(Alignment.BottomCenter)
-        .navigationBarsPadding()
-        .padding(12.dp)
-        .fillMaxWidth()
+    // Bottom: map buttons (FABs) above the bottom sheet
     val fahrt = vm.angezeigteFahrt
     val tank = vm.gewaehlteTankstelle
-    when {
-        fahrt != null -> FahrtKarte(vm, fahrt, unten)
-        tank != null -> Card(unten) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Tankstelle: ${tank.name}", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = vm::tankstelleAlsZwischenziel) { Text("Als Zwischenziel") }
-                    OutlinedButton(onClick = vm::tankstelleSchliessen) { Text("Schließen") }
-                }
+    val blattDa = fahrt != null || tank != null || vm.route != null
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        Column(
+            Modifier.align(Alignment.End).padding(16.dp).then(if (blattDa) Modifier else Modifier.navigationBarsPadding()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SmallFloatingActionButton(
+                onClick = { vm.setzeRegenradar(!vm.regenradarAn) },
+                containerColor = if (vm.regenradarAn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Icon(painterResource(R.drawable.ic_ebenen), contentDescription = if (vm.regenradarAn) "Regenradar ausblenden" else "Regenradar zeigen")
+            }
+            FloatingActionButton(onClick = vm::zentriere) {
+                Icon(painterResource(R.drawable.ic_mein_standort), contentDescription = "Mein Standort")
             }
         }
-        vm.route != null -> RoutenKarte(vm, unten)
+        val unten = Modifier.fillMaxWidth()
+        when {
+            fahrt != null -> FahrtKarte(vm, fahrt, unten)
+            tank != null -> Blatt(unten) {
+                Column(Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Griff()
+                    Text(tank.name, style = MaterialTheme.typography.titleLarge)
+                    Text("Tankstelle an der Route", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = vm::tankstelleAlsZwischenziel) { Text("Als Zwischenziel") }
+                        OutlinedButton(onClick = vm::tankstelleSchliessen) { Text("Schließen") }
+                    }
+                }
+            }
+            vm.route != null -> RoutenKarte(vm, unten)
+        }
     }
 }
 
@@ -115,8 +148,13 @@ fun BoxScope.PlanungsAnsicht(vm: HauptViewModel) {
 private fun Suchfeld(vm: HauptViewModel) {
     val fokus = LocalFocusManager.current
     var menuOffen by remember { mutableStateOf(false) }
-    Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 3.dp,
+    ) {
+      Column {
+        Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             TextField(
                 value = vm.suchText,
                 onValueChange = vm::suchTextGeaendert,
@@ -145,7 +183,7 @@ private fun Suchfeld(vm: HauptViewModel) {
             )
             Box {
                 IconButton(onClick = { menuOffen = true }) {
-                    Icon(Icons.Filled.Menu, contentDescription = "Menü")
+                    Icon(Icons.Filled.AccountCircle, contentDescription = "Menü: Profil, Fahrten, Einstellungen")
                 }
                 DropdownMenu(expanded = menuOffen, onDismissRequest = { menuOffen = false }) {
                     DropdownMenuItem(
@@ -176,30 +214,24 @@ private fun Suchfeld(vm: HauptViewModel) {
         if (vm.treffer.isNotEmpty()) {
             HorizontalDivider()
             vm.treffer.forEach { t ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            vm.trefferGewaehlt(t)
-                            fokus.clearFocus()
-                        }
-                        .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(t.titel, style = MaterialTheme.typography.bodyLarge)
-                        if (t.details.isNotBlank()) {
-                            Text(t.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (vm.ziel != null) {
+                ListItem(
+                    headlineContent = { Text(t.titel) },
+                    supportingContent = if (t.details.isNotBlank()) ({ Text(t.details) }) else null,
+                    leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+                    trailingContent = if (vm.ziel != null) ({
                         IconButton(onClick = { vm.trefferAlsZwischenziel(t); fokus.clearFocus() }) {
                             Icon(Icons.Filled.Add, contentDescription = "Als Zwischenziel")
                         }
-                    }
-                }
+                    }) else null,
+                    modifier = Modifier.clickable {
+                        vm.trefferGewaehlt(t)
+                        fokus.clearFocus()
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
             }
         }
+      }
     }
 }
 
@@ -211,10 +243,26 @@ private fun Hinweise(vm: HauptViewModel) {
     if (vm.offline) HinweisZeile("Kein Internet. Suche, Tankstellen und Regenradar gehen gerade nicht; Routing läuft offline.")
     if (vm.freieAufzeichnung) HinweisZeile("● Fahrt wird aufgezeichnet", warnung = false)
     vm.updateVersion?.let { v ->
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Neue Version $v verfügbar", modifier = Modifier.weight(1f))
-                TextButton(onClick = { links.openUri(Aktualisierung.SEITE) }) { Text("Laden") }
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+        ) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Neue Version ${v.version} verfügbar", modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                    val p = vm.updateFortschritt
+                    when {
+                        p != null -> Text("${(p * 100).roundToInt()} %", modifier = Modifier.padding(end = 8.dp))
+                        v.apkUrl != null -> TextButton(onClick = vm::updateInstallieren) { Text("Installieren") }
+                        else -> TextButton(onClick = { links.openUri(Aktualisierung.SEITE) }) { Text("Öffnen") }
+                    }
+                }
+                vm.updateFortschritt?.let { p ->
+                    LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp))
+                }
             }
         }
     }
@@ -223,12 +271,13 @@ private fun Hinweise(vm: HauptViewModel) {
 @Composable
 private fun HinweisZeile(text: String, warnung: Boolean = true) {
     Card(
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (warnung) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
             contentColor = if (warnung) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
         )
     ) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (warnung) {
                 Icon(Icons.Filled.Warning, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -242,7 +291,11 @@ private fun HinweisZeile(text: String, warnung: Boolean = true) {
 private fun StatusKarte(vm: HauptViewModel) {
     val meldung = vm.status
     if (meldung != null || vm.rechnet || vm.downloadFortschritt != null) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        ) {
             Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     meldung?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -258,7 +311,10 @@ private fun StatusKarte(vm: HauptViewModel) {
         Text(
             "Tipp: Ziel suchen oder lange auf die Karte tippen.",
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(start = 8.dp),
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
 }
@@ -267,10 +323,11 @@ private fun StatusKarte(vm: HauptViewModel) {
 private fun RoutenKarte(vm: HauptViewModel, modifier: Modifier) {
     val r = vm.route ?: return
     var merken by remember { mutableStateOf(false) }
-    Card(modifier) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Blatt(modifier) {
+        Column(Modifier.navigationBarsPadding().padding(start = 24.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Griff()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(vm.zielName ?: "Ziel", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(vm.zielName ?: "Ziel", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = { merken = true }) { Icon(Icons.Filled.Star, contentDescription = "Ziel als Favorit merken") }
             }
             if (vm.zwischenziele.isNotEmpty()) {
@@ -283,9 +340,15 @@ private fun RoutenKarte(vm: HauptViewModel, modifier: Modifier) {
                     TextButton(onClick = vm::zwischenzieleLoeschen) { Text("Entfernen") }
                 }
             }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${r.fahrzeitMin(vm.maxKmh)} min", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Text(km(r.laengeM), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(
-                "${km(r.laengeM)} · ca. ${r.fahrzeitMin(vm.maxKmh)} min · ${vm.profil.name}, max. ${vm.maxKmh} km/h",
-                style = MaterialTheme.typography.bodyLarge,
+                "${vm.profil.name}, max. ${vm.maxKmh} km/h",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (r.ausnahme) {
                 Text("Enthält ${r.verstoesse.values.sum()} m Ausnahme-Abschnitte (orange)", color = MaterialTheme.colorScheme.error)
@@ -294,13 +357,13 @@ private fun RoutenKarte(vm: HauptViewModel, modifier: Modifier) {
             if (vm.tankstellen.isNotEmpty()) {
                 Text("⛽ ${vm.tankstellen.size} Tankstellen an der Route (auf einen Punkt tippen)", style = MaterialTheme.typography.bodySmall)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = vm::navigationStarten, modifier = Modifier.weight(1f)) {
+            Row(Modifier.padding(top = 4.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = vm::navigationStarten, modifier = Modifier.weight(1f).height(48.dp)) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("Navigation starten")
                 }
-                OutlinedButton(onClick = vm::routeVerwerfen) { Text("Abbrechen") }
+                OutlinedButton(onClick = vm::routeVerwerfen, modifier = Modifier.height(48.dp)) { Text("Abbrechen") }
             }
         }
     }
@@ -325,10 +388,11 @@ private fun FahrtKarte(vm: HauptViewModel, f: Fahrt, modifier: Modifier) {
         uri?.let(vm::gpxExportieren)
     }
     var loeschen by remember { mutableStateOf(false) }
-    Card(modifier) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(datum(f.id), style = MaterialTheme.typography.titleMedium)
-            Text(f.ziel ?: "Fahrt ohne Ziel", style = MaterialTheme.typography.bodyMedium)
+    Blatt(modifier) {
+        Column(Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Griff()
+            Text(datum(f.id), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(f.ziel ?: "Fahrt ohne Ziel", style = MaterialTheme.typography.titleLarge)
             Text(
                 "${km(f.meter)} · ${dauer(f.dauerSek)} · Ø ${f.schnittKmh.roundToInt()} km/h · max. ${f.maxKmh.roundToInt()} km/h",
                 style = MaterialTheme.typography.bodyLarge,
