@@ -64,11 +64,15 @@ BRouter läuft als Bibliothek in der App. Das Rollerprofil `profile/roller.brf` 
 | 05.12.2026 | Code-Stil | `.editorconfig` mit 4 Leerzeichen für Kotlin/XML | Kotlin-Konvention, sonst Standard-Config aus dem Masterprompt |
 | 05.12.2026 | Versionierung | Wechsel 0.x → `26.12-Build.001b`, versionCode = 100 + Zähler | Masterprompt; Offset hält den Code über den alten Laufnummern |
 | 05.12.2026 | Signatur | PKCS12 per openssl, als GitHub-Secret | kein Java am Mac nötig, Schlüssel nie im Repo |
+| 06.12.2026 | Dunkler Kartenstil | Eigener Stil als Asset, per Skript aus OpenFreeMap „liberty“ umgefärbt | inoffizieller Dunkelstil könnte verschwinden; Farben pro Ebenen-Rolle statt Invertieren |
+| 06.12.2026 | Updates | APK in der App laden (FileProvider) und den System-Installer öffnen | Handy-Browser brach Downloads ab; kein Play Store |
+| 06.12.2026 | Oberfläche | Material 3 mit Design-System-Farben, Material You optional | aktuelle Android-Standards, Markenfarben bleiben Standard |
+| 06.12.2026 | App-Icon | Adaptives Vektor-Icon aus Skript (`scripts/app-icon.py`), nur Verläufe, keine Filter | als VectorDrawable darstellbar, reproduzierbar |
 
 ## 11 Risiken und technische Schulden
 
 - OSM unterscheidet „100 per Schild“ und „100 per Gesetz“ in den BRouter-Daten nicht; Variante B wirkt deshalb oft wie „streng“.
-- OpenFreeMap-Dunkelstil ist inoffiziell und könnte verschwinden → eigener Stil geplant.
+- Der eigene Dunkelstil basiert auf dem liberty-Stil; ändert OpenFreeMap dessen Ebenen, Skript neu laufen lassen.
 - Öffentliche Dienste (Photon, Overpass, RainViewer, Bright Sky) ohne Garantie; die App funktioniert ohne sie weiter, nur ohne die jeweilige Funktion.
 - Ansagen ohne Straßennamen.
 - Aufzeichnung hängt am ViewModel: Wird die App aus dem Task-Manager entfernt, endet sie (die Fahrt wird gespeichert).

@@ -1,7 +1,7 @@
 // thought up by human, coded by ai
 
 // Single source of truth for the app version (scheme YY.MM-Build.XXXb, see docs/releases.md)
-val appVersion = "26.12-Build.001b"
+val appVersion = "26.12-Build.002b"
 val buildCounter = Regex("""Build\.(\d+)""").find(appVersion)!!.groupValues[1].toInt()
 
 plugins {

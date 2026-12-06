@@ -245,7 +245,7 @@ Erkenntnisse:
 4. **Profil und Fahrdaten:** Aufzeichnung, Statistik, Fahrtenliste.
 5. **Extras:** Tankstellen, Regenradar, Datensicherung, Update-Hinweis.
 
-## 11. Umsetzungsstand (26.12-Build.001b)
+## 11. Umsetzungsstand (26.12-Build.002b)
 
 | ID | Stand |
 |---|---|
@@ -257,16 +257,16 @@ Erkenntnisse:
 | N1–N8 | ✅ inkl. Hintergrundbetrieb mit Benachrichtigung (Foreground Service) |
 | N9 | ✅ Lautstärke, „nur wichtige Ansagen“, Ansage testen |
 | N10 | ✅ Bildschirm anlassen, abschaltbar |
-| D1 | ✅ Automatisch (System), hell, dunkel – Farben aus dem Design System. Offen: eigener Dunkel-Kartenstil, Umschalten nach Uhrzeit |
-| D2 | ✅ Roller-Symbol mit Fahrtrichtung, Farbe pro Rollerprofil wählbar |
+| D1 | ✅ Automatisch (System), hell, dunkel – Farben aus dem Design System oder dem Hintergrundbild (Material You), eigener dunkler Kartenstil. Offen: Umschalten nach Uhrzeit |
+| D2 | ✅ Positionssymbol mit Fahrtrichtung (Pfeil im Kreis oder Roller), Farbe pro Rollerprofil wählbar |
 | P1 | ✅ Name und Symbol (Rollerfarbe). Kein Profilbild |
 | P2 | ✅ Mehrere Rollerprofile mit eigener Grenze, Variante B, Belag, ruhige Strecken |
 | P3, P4, P7 | ✅ Automatische Aufzeichnung bei Navigation, freie Aufzeichnung, Liste, Detail mit Spur, Löschen |
 | P5 | ✅ Kennzahlen pro Woche/Monat/Jahr/gesamt, Filter nach Profil, Balkendiagramm km pro Woche |
 | P6 | ⚠️ Nur Meterzahl der angenommenen Ausnahme-Abschnitte, keine Markierung in der Spur |
 | P8 | ✅ Sicherung/Wiederherstellung als JSON, GPX-Export |
-| S1, S2 | ✅ Update-Hinweis (GitHub), Hinweise bei fehlendem GPS/Internet |
+| S1, S2 | ✅ Update in der App (laden und installieren), Hinweise bei fehlendem GPS/Internet |
 
 Offen:
 - Ansagen mit Straßennamen (BRouter-Daten enthalten keine Namen).
-- Feste Release-Signatur: vorbereitet, die Secrets muss der Besitzer einmal anlegen (siehe readme.md).
+- Automatische Aktualisierung der Routing-Kacheln (manuell in den Einstellungen möglich).

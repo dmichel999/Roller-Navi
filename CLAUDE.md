@@ -4,13 +4,15 @@ Android-Navi für Roller (Kotlin, Compose, MapLibre, BRouter offline). Allgemein
 
 - **Version:** Schema `YY.MM-Build.XXXb`, einzige Stelle `appVersion` in `app/build.gradle.kts`; Tag `v<Version>` erzeugt das Release. Jede Änderung → neuer Build in `docs/releases.md` und `docs/release-text.md`.
 - **Bauen/Testen:** nur GitHub Actions (kein Java lokal). Push per `git push` im Terminal-Tab des Users (SSH).
-- **Stand:** 26.12-Build.001b – alle Muss-/Soll-Funktionen umgesetzt, offene Punkte in `docs/tasks.md`.
+- **Stand:** 26.12-Build.002b – Material 3, eigener Dunkelstil, In-App-Update; offene Punkte in `docs/tasks.md`.
 
 ## Datei-Karte
 
 | Datei | Zuständig für |
 |---|---|
 | `profile/roller.brf` | BRouter-Rollerprofil (Regeln) |
+| `scripts/dunkler-kartenstil.py` → `assets/karte_dunkel.json` | eigener dunkler Kartenstil |
+| `scripts/app-icon.py` → `res/drawable/ic_launcher_*.xml` | App-Icon (nicht von Hand bearbeiten) |
 | `routing/RollerRouter.kt` | BRouter-Aufruf, Profilerzeugung je Option |
 | `routing/Route.kt` | Route, Abschnitte, Hinweise, Anzeige-Regeln, GeoJSON-Parser |
 | `routing/Kacheln.kt` | Download der rd5-Kacheln |
@@ -23,6 +25,6 @@ Android-Navi für Roller (Kotlin, Compose, MapLibre, BRouter offline). Allgemein
 | `ui/HauptViewModel.kt` | gesamter Zustand und Abläufe |
 | `ui/RollerNaviApp.kt` | Wurzel, Berechtigungen, Dialoge |
 | `ui/PlanungsAnsicht.kt`, `NavigationsAnsicht.kt` | Overlays über der Karte |
-| `ui/EinstellungenSeite.kt`, `ProfilSeite.kt`, `Seitenbausteine.kt` | Vollbild-Seiten |
+| `ui/EinstellungenSeite.kt`, `ProfilSeite.kt`, `Seitenbausteine.kt` | Vollbild-Seiten, M3-Bausteine (Vollseite, Schalter, Auswahl, Blatt) |
 | `ui/Theme.kt`, `Format.kt` | Farben, Formatierung |
 | `app/src/test/…` | Unit-Tests |

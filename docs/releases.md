@@ -2,6 +2,26 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionsschema `YY.MM-Build.XXXb`: Jahr.Monat, projektweit fortlaufender Build-Zähler, `b` = Beta (bis die App ausdrücklich für stabil erklärt wird). Die Version steht nur in `app/build.gradle.kts` (`appVersion`).
 
+## 26.12-Build.002b – 06.12.2026
+
+Erster Build mit fester Signatur. Die App muss ein letztes Mal deinstalliert werden, danach gehen Updates einfach drüber (die Kartendaten bleiben erhalten).
+
+### Added
+- Eigener dunkler Kartenstil für die Nachtfahrt (erzeugt mit `scripts/dunkler-kartenstil.py`).
+- Update direkt in der App: neue Version laden und Installation starten, ohne Browser.
+- Übersicht der Kartendaten fürs Routing in den Einstellungen (Größe, Stand, aktualisieren, löschen).
+- Knöpfe „Mein Standort“ und „Regenradar“ auf der Karte.
+- Positionssymbol wählbar: Pfeil im Kreis oder Roller von oben.
+- Farben aus dem Hintergrundbild (Material You) zuschaltbar, Standard bleiben die Design-System-Farben.
+- Neues App-Icon: Roller mit 45er-Schild auf hellem Grund, mit Monochrom-Ebene für Designfarben-Icons (erzeugt mit `scripts/app-icon.py`).
+
+### Changed
+- Oberfläche nach Material 3: Suchleiste, Bottom Sheets für Route, Fahrt und Tankstelle, Abbiegekarte, Seiten mit großer Titelleiste und Listen-Einstellungen, Zurück-Geste mit Vorschau.
+- Größerer Zwischenspeicher für Kartenbilder (400 MB).
+
+### Fixed
+- Feste Release-Signatur aktiv: Updates ohne Deinstallieren, Kartendaten müssen nicht mehr neu geladen werden.
+
 ## 26.12-Build.001b – 05.12.2026
 
 Wechsel vom alten Schema (0.x) auf die datumsbasierte Versionierung. Die App muss einmal neu installiert werden.

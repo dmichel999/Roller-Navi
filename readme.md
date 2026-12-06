@@ -17,11 +17,11 @@ Details: [docs/specification.md](docs/specification.md) · Änderungen: [docs/re
 
 ## Installieren
 
-1. Unter **Releases** (rechts auf der GitHub-Seite) die neueste Datei `RollerNavi-<Version>.apk` herunterladen. Klappt der Download am Handy nicht, die Datei am Laptop laden und aufs Handy kopieren.
+1. Unter **Releases** (rechts auf der GitHub-Seite) die neueste Datei `RollerNavi-<Version>.apk` herunterladen. Klappt der Download am Handy nicht, einen anderen Browser (z. B. Firefox) nehmen oder die Datei am Laptop laden und aufs Handy kopieren. Spätere Updates lädt die App selbst.
 2. Die Datei antippen. Beim ersten Mal fragt Android, ob die App (Browser oder Dateimanager) Apps installieren darf. Das einmal erlauben.
 3. Beim ersten Start Standort und Benachrichtigungen erlauben. Ziel suchen; die App fragt dann, ob sie die Kartendaten fürs Routing laden soll (ca. 250 MB, am besten im WLAN).
 
-> **Update von 0.x auf 26.12-Build.001b:** Die alte App vorher deinstallieren (andere Signatur). Sobald die feste Signatur eingerichtet ist (siehe unten), gehen Updates ohne Deinstallieren.
+> **Update auf 26.12-Build.002b:** Ein letztes Mal die alte App deinstallieren (ab jetzt feste Signatur). Danach meldet die App neue Versionen selbst und installiert sie auf Tipp, die Kartendaten bleiben erhalten.
 
 ## Versionierung
 

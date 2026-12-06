@@ -1,7 +1,7 @@
-**Roller-Navi 26.12-Build.001b (Beta)**
+**Roller-Navi 26.12-Build.002b (Beta)**
 
-Neu: Rollerprofile, Roller-Symbol mit Farbwahl, Hell/Dunkel/Automatisch, Favoriten, Zwischenziele, Tankstellen an der Route, Regenradar und Regenwarnung, Navigation bei gesperrtem Bildschirm, Profilseite mit Fahrtaufzeichnung, Statistik, GPX-Export und Sicherung, Update-Hinweis.
+Neu: Oberfläche nach aktuellem Android-Standard (Material 3), eigener dunkler Kartenstil, Updates direkt in der App, Übersicht der Kartendaten, Knöpfe für Standort und Regenradar, wählbares Positionssymbol, Farben aus dem Hintergrundbild, neues App-Icon.
 
-⚠️ Vor der Installation die alte Version deinstallieren (neue Signatur).
+⚠️ Ein letztes Mal die alte Version deinstallieren (ab jetzt feste Signatur). Danach installieren sich Updates direkt über die App, und die Kartendaten bleiben erhalten.
 
 Alle Änderungen: [docs/releases.md](https://github.com/dmichel999/Roller-Navi/blob/main/docs/releases.md)

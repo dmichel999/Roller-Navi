@@ -12,7 +12,12 @@ IDs der Anforderungen siehe [specification.md](specification.md).
 - [x] T-08 Hintergrund-Navigation mit Benachrichtigung (N4), Ansage-Optionen (N9, N10)
 - [x] T-09 Fahrtaufzeichnung, Profilseite, Statistik, GPX, Sicherung (P1, P3–P8)
 - [x] T-10 Update-Hinweis, GPS-/Internet-Hinweise (S1, S2)
-- [ ] T-11 Feste Signatur aktivieren (Secrets anlegen durch Besitzer)
-- [ ] T-12 Eigener Dunkel-Kartenstil (D1)
+- [x] T-11 Feste Signatur aktivieren (Secrets anlegen durch Besitzer)
+- [x] T-12 Eigener Dunkel-Kartenstil (D1)
 - [ ] T-13 Ausnahme-Abschnitte in der gespeicherten Spur markieren (P6)
-- [ ] T-14 Automatische Aktualisierung der Routing-Kacheln
+- [ ] T-14 Automatische Aktualisierung der Routing-Kacheln (manuell in den Einstellungen möglich)
+- [x] T-15 Oberfläche nach Material 3, Material You umschaltbar
+- [x] T-16 Update in der App (APK laden und installieren)
+- [x] T-17 Neues App-Icon, Positionssymbol wählbar
+- [ ] T-18 Dunklen Kartenstil auf dem Gerät prüfen und Farben nachschärfen
+- [ ] T-19 Design nach Uhrzeit umschalten (D1)
